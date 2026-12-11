@@ -1,0 +1,36 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+venv/
+.venv/
+env/
+.pytest_cache/
+
+# Build & Installer Artifacts (publish Zandeck-Setup.exe via GitHub Releases)
+build/
+dist/
+installer_out/
+pio_workspace/
+firmware/.pio/
+*.exe
+*.bin
+*.elf
+*.uf2
+
+# User Configuration, Secrets & Runtime Data
+pad_config.json
+pad_config.json.*
+discord_config.json
+uploads/
+addons/.data/
+addons/_*_settings.json
+*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

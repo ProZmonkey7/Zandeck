@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Zandeck Simulator</title>
+    <link rel="icon" href="/static/icon.png" type="image/png">
+    <style>
+        :root {
+            --bg: #120c09;
+            --panel: #1b120d;
+            --surface: #251a13;
+            --accent: #d92020;
+            --text: #f3e5d8;
+            --muted: #8c7362;
+            --border: #36251b;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            overflow: hidden;
+            padding: 12px;
+        }
+
+        /* 3:2 Landscape Aspect Ratio matching 3.5" ILI9488 (480x320 / 720x480) */
+        .screen {
+            width: 100%;
+            height: 100%;
+            max-width: calc((100vh - 24px) * 1.5);
+            max-height: calc((100vw - 24px) * 0.6666);
+            background-color: var(--panel);
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: clamp(6px, 1.8vw, 12px);
+            padding: clamp(8px, 2vw, 15px);
+            border: 2px solid var(--border);
+            border-radius: 14px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78);
+            transition: filter 0.15s ease;
+        }
+
+        .btn {
+            border-radius: clamp(10px, 2vw, 16px);
+            border: 2px solid var(--border);
+            color: var(--text);
+            font-size: clamp(11px, 1.9vw, 15px);
+            font-weight: 700;
+            cursor: pointer;
+            text-shadow: 1px 1px 4px rgba(0, 0, 0, 1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 6px;
+            padding-bottom: clamp(6px, 1.8vh, 14px);
+            background-size: 56%;
+            background-position: center 34%;
+            background-repeat: no-repeat;
+            box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.06), 0 4px 8px rgba(0, 0, 0, 0.4);
+            transition: transform 0.09s ease, border-color 0.12s ease, filter 0.12s ease;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn:active,
+        .btn.pressed {
+            transform: scale(0.94);
+            border-color: var(--accent);
+            filter: brightness(1.12);
+        }
+
+        .empty-slot {
+            background-color: transparent !important;
+            box-shadow: none !important;
+            border: 1px dashed var(--muted) !important;
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .empty-slot:active {
+            transform: none;
+            border-color: var(--muted) !important;
+            filter: none;
+        }
+
+        .reconnect-banner {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 7, 5, 0.88);
+            z-index: 50;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 8px;
+            padding: 20px;
+        }
+
+        .reconnect-banner.show { display: flex; }
+        .reconnect-banner h2 { margin: 0; color: var(--accent); font-size: 18px; }
+        .reconnect-banner p { margin: 0; color: var(--muted); font-size: 13px; }
+    </style>
+</head>
+<body>
+
+    <div class="screen" id="pad-container"></div>
+
+    <div class="reconnect-banner" id="reconnect-banner">
+        <h2>Reconnecting to Zandeck...</h2>
+        <p>Waiting for the local desktop engine to come back online.</p>
+    </div>
+
+    <script>
+        const container = document.getElementById('pad-container');
+        const reconnectBanner = document.getElementById('reconnect-banner');
+
+        const THEMES = {
+            espresso:  { bg: '#120c09', panel: '#1b120d', surface: '#251a13', accent: '#d92020', text: '#f3e5d8', muted: '#8c7362', border: '#36251b' },
+            ocean:     { bg: '#0f172a', panel: '#1e293b', surface: '#334155', accent: '#38bdf8', text: '#f8fafc', muted: '#94a3b8', border: '#475569' },
+            cyber:     { bg: '#09090b', panel: '#18181b', surface: '#27272a', accent: '#facc15', text: '#f4f4f5', muted: '#a1a1aa', border: '#ec4899' },
+            forest:    { bg: '#0b1410', panel: '#122019', surface: '#1b2f25', accent: '#22c55e', text: '#ecfdf5', muted: '#7fa692', border: '#254234' },
+            violet:    { bg: '#0e0b16', panel: '#171224', surface: '#231c36', accent: '#a855f7', text: '#f3e8ff', muted: '#9b8ab5', border: '#342a4f' },
+            amber:     { bg: '#14110e', panel: '#1e1914', surface: '#2b241c', accent: '#f59e0b', text: '#fef3c7', muted: '#9e8d76', border: '#3e3326' },
+            nord:      { bg: '#161b22', panel: '#1f2630', surface: '#2b3543', accent: '#67e8f9', text: '#eef6ff', muted: '#8c9eb5', border: '#3a4759' },
+            crimson:   { bg: '#0c0c0e', panel: '#16161a', surface: '#222228', accent: '#ef4444', text: '#f4f4f5', muted: '#8e8e9e', border: '#31313b' },
+            sakura:    { bg: '#160e14', panel: '#22161f', surface: '#31202d', accent: '#f472b6', text: '#fdf2f8', muted: '#ad89a2', border: '#472f41' },
+            solarized: { bg: '#002b36', panel: '#073642', surface: '#0f4756', accent: '#cb4b16', text: '#eee8d5', muted: '#839496', border: '#1c5a6a' },
+            mono:      { bg: '#090909', panel: '#141414', surface: '#212121', accent: '#e5e5e5', text: '#fafafa', muted: '#8a8a8a', border: '#333333' },
+            light:     { bg: '#f4f1ec', panel: '#ffffff', surface: '#ece7df', accent: '#d92020', text: '#1c1613', muted: '#6e6056', border: '#d6cec3' }
+        };
+
+        const KBD_MAP = {
+            '1':'1','2':'2','3':'3','4':'4','5':'5',
+            'q':'6','w':'7','e':'8','r':'9','t':'10',
+            'a':'11','s':'12','d':'13','f':'14','g':'15'
+        };
+
+        let ws = null;
+        let currentButtons = {};
+
+        function applySettings(settings = {}) {
+            const t = THEMES[settings.theme] || THEMES.espresso;
+            const root = document.documentElement;
+            for (const [key, val] of Object.entries(t)) {
+                root.style.setProperty(`--${key}`, val);
+            }
+            const brightness = Math.min(100, Math.max(35, Number(settings.brightness ?? 100)));
+            container.style.filter = `brightness(${brightness / 100})`;
+        }
+
+        function pressButtonDown(id, segment = null) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            const payload = { type: 'press_down', button: id };
+            if (segment !== null && segment !== undefined) payload.segment = segment;
+            ws.send(JSON.stringify(payload));
+            const el = container.querySelector(`[data-slot="${id}"]`);
+            if (el) el.classList.add('pressed');
+        }
+
+        function pressButtonUp(id) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'press_up', button: id }));
+            }
+            const el = container.querySelector(`[data-slot="${id}"]`);
+            if (el) el.classList.remove('pressed');
+        }
+
+        let currentSettings = {};
+
+        function applyDeckAppearance(settings) {
+            currentSettings = settings || {};
+            const wp = currentSettings.deck_wallpaper ? String(currentSettings.deck_wallpaper) : '';
+            container.style.backgroundImage = wp ? `url("${wp}")` : '';
+            container.style.backgroundSize = wp ? 'cover' : '';
+            container.style.backgroundPosition = wp ? 'center' : '';
+        }
+
+        function renderPad(buttons) {
+            currentButtons = buttons || {};
+            container.innerHTML = '';
+            const btnOpacity = (currentSettings.button_opacity !== undefined && currentSettings.button_opacity !== null)
+                ? Math.max(0, Math.min(100, Number(currentSettings.button_opacity)))
+                : 100;
+            const btnBlur = (currentSettings.button_blur !== undefined && currentSettings.button_blur !== null)
+                ? Math.max(0, Math.min(20, Number(currentSettings.button_blur)))
+                : 0;
+            const coveredSlots = new Set();
+            const resolvedSpans = {};
+            for (let i = 1; i <= 15; i++) {
+                if (coveredSlots.has(i)) continue;
+                const cfg = currentButtons[String(i)];
+                if (cfg && cfg.action) {
+                    const maxSpan = 5 - ((i - 1) % 5);
+                    const rawSpan = Number(cfg.col_span || 1);
+                    const span = Math.max(1, Math.min(maxSpan, Number.isFinite(rawSpan) ? Math.floor(rawSpan) : 1));
+                    if (span > 1) {
+                        resolvedSpans[i] = span;
+                        for (let k = 1; k < span; k++) coveredSlots.add(i + k);
+                    }
+                }
+            }
+
+            for (let i = 1; i <= 15; i++) {
+                if (coveredSlots.has(i)) continue;
+                const id = String(i);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.slot = id;
+                const btnConfig = currentButtons[id];
+                const colSpan = resolvedSpans[i] || 1;
+
+                if (btnConfig && btnConfig.action) {
+                    btn.className = 'btn';
+                    const bgImg = (btnConfig.bg_image || '').trim();
+                    const slotOpacity = (btnConfig.bg_opacity !== undefined && btnConfig.bg_opacity !== null)
+                        ? Math.max(0, Math.min(100, Number(btnConfig.bg_opacity)))
+                        : btnOpacity;
+                    const baseCol = btnConfig.color || 'var(--surface)';
+                    btn.style.backgroundColor = slotOpacity < 100
+                        ? `color-mix(in srgb, ${baseCol} ${slotOpacity}%, transparent)`
+                        : baseCol;
+                    if (btnBlur > 0 && slotOpacity < 100) {
+                        btn.style.backdropFilter = `blur(${btnBlur}px)`;
+                        btn.style.webkitBackdropFilter = `blur(${btnBlur}px)`;
+                    }
+
+                    const hasLabel = Boolean((btnConfig.label || '').trim());
+                    const hasImage = Boolean(btnConfig.image);
+                    const isRasterArtwork = Boolean(
+                        hasImage && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(btnConfig.image)
+                    );
+                    const isWidget = btnConfig.action === 'widget';
+                    const isMultiline = Boolean(btnConfig.label && btnConfig.label.includes('\n'));
+
+                    if (colSpan > 1) {
+                        btn.style.gridColumn = `span ${colSpan}`;
+                        btn.style.padding = '0';
+                        btn.style.justifyContent = 'center';
+                        if (hasImage) {
+                            btn.style.backgroundImage = `url("${btnConfig.image}")`;
+                            btn.style.backgroundPosition = 'center';
+                            btn.style.backgroundSize = '100% 100%';
+                        } else if (hasLabel) {
+                            const spanEl = document.createElement('span');
+                            spanEl.textContent = btnConfig.label || '';
+                            btn.appendChild(spanEl);
+                        }
+                        if (hasImage && bgImg) {
+                        btn.style.backgroundPosition = `${btn.style.backgroundPosition || 'center'}, center`;
+                        btn.style.backgroundSize = `${btn.style.backgroundSize || '52%'}, cover`;
+                    }
+
+                    btn.onpointerdown = (e) => {
+                            e.preventDefault();
+                            const rect = btn.getBoundingClientRect();
+                            const relX = Math.max(0, Math.min(rect.width - 1, e.clientX - rect.left));
+                            const seg = Math.max(0, Math.min(colSpan - 1, Math.floor((relX / Math.max(1, rect.width)) * colSpan)));
+                            pressButtonDown(id, seg);
+                        };
+                        btn.onpointerup = () => pressButtonUp(id);
+                        btn.onpointerleave = () => pressButtonUp(id);
+                        btn.onpointercancel = () => pressButtonUp(id);
+                        container.appendChild(btn);
+                        continue;
+                    }
+
+                    if (isMultiline) {
+                        const parts = btnConfig.label.split('\n');
+                        const top = document.createElement('div');
+                        top.style.cssText = `font-size: ${isWidget && hasImage ? 'clamp(11px, 2vw, 15px)' : 'clamp(14px, 3.2vw, 24px)'}; font-weight: 700; line-height: 1.12; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;`;
+                        top.textContent = parts[0];
+                        const rest = document.createElement('div');
+                        rest.style.cssText = `font-size: ${isWidget && hasImage ? 'clamp(9px, 1.4vw, 12px)' : 'clamp(10px, 1.8vw, 14px)'}; font-weight: 600; opacity: 0.85; line-height: 1.12; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;`;
+                        rest.textContent = parts.slice(1).join(' ');
+                        btn.appendChild(top);
+                        btn.appendChild(rest);
+                    } else if (hasLabel) {
+                        const span = document.createElement('span');
+                        span.style.cssText = 'max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15;';
+                        span.textContent = btnConfig.label || '';
+                        btn.appendChild(span);
+                    }
+
+                    if (hasImage && bgImg) {
+                        btn.style.backgroundImage = `url("${btnConfig.image}"), url("${bgImg}")`;
+                    } else if (hasImage) {
+                        if (isRasterArtwork && hasLabel) {
+                            btn.style.backgroundImage = `linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0.08) 100%), url("${btnConfig.image}")`;
+                        } else {
+                            btn.style.backgroundImage = `url("${btnConfig.image}")`;
+                        }
+                    } else if (bgImg) {
+                        btn.style.backgroundImage = `url("${bgImg}")`;
+                        btn.style.backgroundPosition = 'center';
+                        btn.style.backgroundSize = 'cover';
+                    }
+
+                    if (isWidget) {
+                        btn.style.fontVariantNumeric = 'tabular-nums';
+                        btn.style.textShadow = '0 1px 3px rgba(0,0,0,0.95)';
+                        if (isRasterArtwork) {
+                            btn.style.justifyContent = 'flex-end';
+                            btn.style.paddingBottom = 'clamp(5px, 1.2vh, 8px)';
+                            btn.style.backgroundPosition = 'center';
+                            btn.style.backgroundSize = 'cover';
+                            btn.style.fontSize = isMultiline ? 'clamp(10px, 1.7vw, 13px)' : 'clamp(11px, 2vw, 15px)';
+                        } else if (hasImage && hasLabel) {
+                            btn.style.justifyContent = 'flex-end';
+                            btn.style.paddingBottom = isMultiline ? 'clamp(4px, 1.1vh, 8px)' : 'clamp(5px, 1.5vh, 10px)';
+                            btn.style.backgroundPosition = isMultiline ? 'center 16%' : 'center 22%';
+                            btn.style.backgroundSize = isMultiline ? '38%' : '46%';
+                            btn.style.fontSize = isMultiline ? 'clamp(10px, 1.7vw, 13px)' : 'clamp(12px, 2.2vw, 17px)';
+                        } else if (!hasImage && hasLabel) {
+                            btn.style.justifyContent = 'center';
+                            btn.style.paddingBottom = '6px';
+                            btn.style.fontSize = 'clamp(16px, 3.6vw, 28px)';
+                        } else {
+                            btn.style.justifyContent = 'center';
+                            btn.style.paddingBottom = '6px';
+                            btn.style.backgroundPosition = 'center';
+                            btn.style.backgroundSize = '62%';
+                        }
+                    } else if (!hasLabel) {
+                        btn.style.justifyContent = 'center';
+                        btn.style.paddingBottom = '6px';
+                        btn.style.backgroundPosition = 'center';
+                        btn.style.backgroundSize = isRasterArtwork ? 'cover' : '62%';
+                    } else {
+                        btn.style.backgroundPosition = isRasterArtwork ? 'center' : 'center 28%';
+                        btn.style.backgroundSize = isRasterArtwork ? 'cover' : '52%';
+                    }
+
+                    if (hasImage && bgImg) {
+                        btn.style.backgroundPosition = `${btn.style.backgroundPosition || 'center'}, center`;
+                        btn.style.backgroundSize = `${btn.style.backgroundSize || '52%'}, cover`;
+                    }
+
+                    btn.onpointerdown = (e) => {
+                        e.preventDefault();
+                        pressButtonDown(id);
+                    };
+                    btn.onpointerup = () => pressButtonUp(id);
+                    btn.onpointerleave = () => pressButtonUp(id);
+                    btn.onpointercancel = () => pressButtonUp(id);
+                } else {
+                    btn.className = 'btn empty-slot';
+                    btn.disabled = true;
+                }
+
+                container.appendChild(btn);
+            }
+        }
+
+        function connect() {
+            const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+
+            ws.onopen = () => {
+                reconnectBanner.classList.remove('show');
+            };
+
+            ws.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'settings') {
+                    applySettings(message.data);
+                    applyDeckAppearance(message.data);
+                    renderPad(currentButtons);
+                    return;
+                }
+                if (message.type === 'widget_update' && message.slots) {
+                    Object.entries(message.slots).forEach(([sid, slotCfg]) => {
+                        currentButtons[sid] = slotCfg;
+                    });
+                    renderPad(currentButtons);
+                    return;
+                }
+                if (message.type === 'layout' || message.type === 'state') {
+                    renderPad(message.data);
+                }
+            };
+
+            ws.onclose = () => {
+                reconnectBanner.classList.add('show');
+                setTimeout(connect, 1800);
+            };
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const slotId = KBD_MAP[e.key.toLowerCase()];
+            if (slotId && currentButtons[slotId]?.action) {
+                e.preventDefault();
+                pressButton(slotId);
+            }
+        });
+
+        connect();
+    </script>
+</body>
+</html>
