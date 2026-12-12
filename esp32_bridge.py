@@ -617,10 +617,18 @@ def _render_svg_to_pil(
         pad_factor = 1.0 if cover else 0.92
     canvas_w = out_w * ss
     canvas_h = out_h * ss
-    scale = min(canvas_w / vw, canvas_h / vh) * pad_factor
-    ox = (canvas_w - vw * scale) / 2.0 - vx * scale
-    oy = (canvas_h - vh * scale) / 2.0 - vy * scale
-    root_mat = (scale, 0.0, 0.0, scale, ox, oy)
+    par = (root.attrib.get("preserveAspectRatio") or "").strip().lower()
+    if par == "none":
+        sx_scale = (canvas_w / vw) * pad_factor
+        sy_scale = (canvas_h / vh) * pad_factor
+        ox = (canvas_w - vw * sx_scale) / 2.0 - vx * sx_scale
+        oy = (canvas_h - vh * sy_scale) / 2.0 - vy * sy_scale
+        root_mat = (sx_scale, 0.0, 0.0, sy_scale, ox, oy)
+    else:
+        scale = min(canvas_w / vw, canvas_h / vh) * pad_factor
+        ox = (canvas_w - vw * scale) / 2.0 - vx * scale
+        oy = (canvas_h - vh * scale) / 2.0 - vy * scale
+        root_mat = (scale, 0.0, 0.0, scale, ox, oy)
 
     bg_rgba = (0, 0, 0, 0) if bg_rgb is None else (bg_rgb[0], bg_rgb[1], bg_rgb[2], 255)
     img = Image.new("RGBA", (canvas_w, canvas_h), bg_rgba)
@@ -1196,13 +1204,22 @@ def render_glass_slot_b64(
                 else urllib.parse.unquote(image_src.split(",", 1)[1]) if "," in image_src else ""
             )
             is_strip_cover = (icon_sz >= 80)
-            icon_pil = _render_svg_to_pil(
-                svg_text,
-                icon_sz,
-                None,
-                cover=is_strip_cover,
-                out_wh=(tile_w, 94) if is_strip_cover else None,
-            )
+            if is_strip_cover and span_count > 1:
+                full_w = span_count * 86 + (span_count - 1) * 8
+                full_svg = _render_svg_to_pil(svg_text, icon_sz, None, cover=True, out_wh=(full_w, 94))
+                if full_svg is not None:
+                    x0 = max(0, min(full_w - tile_w, span_seg * 94))
+                    icon_pil = full_svg.crop((x0, 0, x0 + tile_w, 94))
+                else:
+                    icon_pil = None
+            else:
+                icon_pil = _render_svg_to_pil(
+                    svg_text,
+                    icon_sz,
+                    None,
+                    cover=is_strip_cover,
+                    out_wh=(tile_w, 94) if is_strip_cover else None,
+                )
             if icon_pil is not None:
                 if is_strip_cover:
                     tile_rgba.alpha_composite(icon_pil.convert("RGBA"), (0, 0))
@@ -1527,7 +1544,7 @@ class Esp32DeckSync:
                 target_id = str(i + seg)
                 sliced_cfg = dict(cfg)
                 sliced_cfg["label"] = ""
-                sliced_cfg["image"] = cls._slice_wide_svg_uri(img_src, span, seg)
+                sliced_cfg["image"] = img_src
                 sliced_cfg["_force_cover"] = True
                 sliced_cfg["_span_role"] = 1 if seg == 0 else (3 if seg == span - 1 else 2)
                 sliced_cfg["_span_count"] = span
@@ -1664,7 +1681,7 @@ class Esp32DeckSync:
                 if deck_wallpaper:
                     # Draw this empty slot's cached 86x94 wallpaper crop + subtle dashed outline
                     # so switching decks clears old buttons instantaneously with ZERO full-screen wipe!
-                    empty_hash = hashlib.sha1(f"v7|empty|{wp_hash}|{i}".encode()).hexdigest()[:10]
+                    empty_hash = hashlib.sha1(f"v8|empty|{wp_hash}|{i}".encode()).hexdigest()[:10]
                     pkt = {"t": "slot", "i": i, "a": 1, "l": "", "c": "", "w": 0, "cov": 1, "sr": 0, "h": empty_hash}
                     meta_sig = json.dumps(pkt, sort_keys=True)
                     with self._lock:
