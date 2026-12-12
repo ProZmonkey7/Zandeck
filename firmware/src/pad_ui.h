@@ -410,15 +410,17 @@ inline void drawSlotTile(ZandeckDisplay& tft, LGFX_Sprite& sp, int idx0, const S
 
   if (!slot.active) {
     uint32_t dashCol = blendRgb24(theme.panel, theme.muted, 135);
+    tft.setClipRect(sx, sy, TILE_W, TILE_H);
     if (theme.hasWallpaper) {
       drawDashedRoundBox(sp, 1, 1, TILE_W - 2, TILE_H - 2, TILE_R, dashCol, (uint32_t)0xFF00FF);
       sp.pushSprite(&tft, sx, sy, TRANSP_KEY_565);
     } else {
       drawDashedRoundBox(sp, 1, 1, TILE_W - 2, TILE_H - 2, TILE_R, dashCol, theme.panel);
       sp.pushSprite(&tft, sx, sy);
-      if ((idx0 % GRID_COLS) < GRID_COLS - 1) {
-        tft.fillRect(sx + TILE_W, sy, GAP_X, TILE_H, theme.panel);
-      }
+    }
+    tft.clearClipRect();
+    if (!theme.hasWallpaper && (idx0 % GRID_COLS) < GRID_COLS - 1) {
+      tft.fillRect(sx + TILE_W, sy, GAP_X, TILE_H, theme.panel);
     }
     return;
   }
@@ -468,8 +470,8 @@ inline void drawSlotTile(ZandeckDisplay& tft, LGFX_Sprite& sp, int idx0, const S
   // Draw icon or full-bleed cover artwork
   if (hasImage) {
     if (slot.isCover) {
-      // Draw cover/strip JPEG full-bleed edge-to-edge (exact 86x94 match, zero inner box)
-      sp.drawJpg(slot.jpgData, slot.jpgLen, 0, 0, TILE_W, TILE_H);
+      const int jpgW = joinRight ? (TILE_W + GAP_X) : TILE_W;
+      sp.drawJpg(slot.jpgData, slot.jpgLen, 0, 0, jpgW, TILE_H);
       // Mask outer unjoined corners with exact TILE_R=12 quarter-circle radius matching normal buttons
       const int cr = TILE_R;
       const int cr2 = cr * cr;
@@ -586,26 +588,20 @@ inline void drawSlotTile(ZandeckDisplay& tft, LGFX_Sprite& sp, int idx0, const S
     }
   }
 
+  const int drawW = (joinRight && slot.isCover) ? (TILE_W + GAP_X) : TILE_W;
+  tft.setClipRect(sx, sy, drawW, TILE_H);
   if (theme.hasWallpaper) {
     sp.pushSprite(&tft, sx, sy, TRANSP_KEY_565);
   } else {
     sp.pushSprite(&tft, sx, sy);
   }
+  tft.clearClipRect();
 
-  // 8px horizontal bridge between joined multi-slot strip tiles (preserve wallpaper behind non-joined gaps)
+  // 8px horizontal bridge for non-cover joined tiles (cover tiles already painted their 8px gap above)
   if ((idx0 % GRID_COLS) < GRID_COLS - 1) {
     if (joinRight) {
-      int bx = sx + TILE_W;
-      if (slot.isCover) {
-        // Seamlessly extend the glass/cover edge pixels across the 8px gap
-        tft.startWrite();
-        for (int py = 0; py < TILE_H; py++) {
-          uint16_t edgeCol = sp.readPixel(TILE_W - 1, py);
-          tft.writeFastHLine(bx, sy + py, GAP_X, edgeCol);
-        }
-        tft.endWrite();
-      } else {
-        tft.fillRect(bx, sy, GAP_X, TILE_H, fillCol);
+      if (!slot.isCover) {
+        tft.fillRect(sx + TILE_W, sy, GAP_X, TILE_H, fillCol);
       }
     } else if (!theme.hasWallpaper) {
       tft.fillRect(sx + TILE_W, sy, GAP_X, TILE_H, theme.panel);

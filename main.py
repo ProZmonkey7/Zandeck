@@ -3332,6 +3332,8 @@ async def _handle_ui_command(payload: dict, websocket: WebSocket | None = None):
                 updated_slot["bg_image"] = str(payload["bg_image"])
         elif "bg_image" in existing:
             updated_slot["bg_image"] = existing["bg_image"]
+        if "bg_opacity" in existing:
+            updated_slot["bg_opacity"] = existing["bg_opacity"]
         if "toggle_state" in existing:
             updated_slot["toggle_state"] = existing["toggle_state"]
 

@@ -1152,6 +1152,8 @@ def render_glass_slot_b64(
     if Image is None:
         return None
     bg_rgb = _hex_to_rgb(tile_bg_hex)
+    join_right = (span_count > 1 and span_seg < span_count - 1)
+    tile_w = 94 if join_right else 86
     tile = None
 
     if bg_image_src:
@@ -1160,10 +1162,10 @@ def render_glass_slot_b64(
             full_w = span_count * 86 + (span_count - 1) * 8
             full_bg = _decode_source_to_pil(bg_image_src, (full_w, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
             if full_bg is not None:
-                x0 = max(0, min(full_w - 86, span_seg * 94))
-                tile = full_bg.crop((x0, 0, x0 + 86, 94))
+                x0 = max(0, min(full_w - tile_w, span_seg * 94))
+                tile = full_bg.crop((x0, 0, x0 + tile_w, 94))
         else:
-            tile = _decode_source_to_pil(bg_image_src, (86, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
+            tile = _decode_source_to_pil(bg_image_src, (tile_w, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
     elif wallpaper_src:
         wp = _load_wallpaper_canvas(wallpaper_src, bg_rgb, base_dir=base_dir, data_dir=data_dir)
         if wp is not None:
@@ -1172,18 +1174,18 @@ def render_glass_slot_b64(
             row = idx0 // 5
             x0 = 9 + col * 94
             y0 = 11 + row * 102
-            tile = wp.crop((x0, y0, x0 + 86, y0 + 94))
+            tile = wp.crop((x0, y0, x0 + tile_w, y0 + 94))
 
     if tile is None:
-        tile = Image.new("RGB", (86, 94), bg_rgb)
+        tile = Image.new("RGB", (tile_w, 94), bg_rgb)
 
-    if blur_px > 0 and opacity < 100 and ImageFilter is not None:
+    if blur_px > 0 and opacity < 100 and not bg_image_src and ImageFilter is not None:
         tile = tile.filter(ImageFilter.GaussianBlur(radius=min(6.0, blur_px / 2.2)))
 
     tile_rgba = tile.convert("RGBA")
     if opacity > 0 and not bg_image_src:
         alpha = max(0, min(255, int(round(255 * (opacity / 100.0)))))
-        tint = Image.new("RGBA", (86, 94), (bg_rgb[0], bg_rgb[1], bg_rgb[2], alpha))
+        tint = Image.new("RGBA", (tile_w, 94), (bg_rgb[0], bg_rgb[1], bg_rgb[2], alpha))
         tile_rgba.alpha_composite(tint)
 
     if image_src:
@@ -1194,7 +1196,13 @@ def render_glass_slot_b64(
                 else urllib.parse.unquote(image_src.split(",", 1)[1]) if "," in image_src else ""
             )
             is_strip_cover = (icon_sz >= 80)
-            icon_pil = _render_svg_to_pil(svg_text, icon_sz, None, cover=is_strip_cover)
+            icon_pil = _render_svg_to_pil(
+                svg_text,
+                icon_sz,
+                None,
+                cover=is_strip_cover,
+                out_wh=(tile_w, 94) if is_strip_cover else None,
+            )
             if icon_pil is not None:
                 if is_strip_cover:
                     tile_rgba.alpha_composite(icon_pil.convert("RGBA"), (0, 0))
@@ -1488,8 +1496,10 @@ class Esp32DeckSync:
             vx, vy, vw, vh = [float(p) for p in parts]
         except ValueError:
             return img_src
-        slice_w = vw / float(span)
-        sx = vx + slice_w * seg_idx
+        full_w = float(span * 86 + (span - 1) * 8)
+        seg_px = 94.0 if seg_idx < (span - 1) else 86.0
+        sx = vx + vw * (seg_idx * 94.0) / full_w
+        slice_w = vw * seg_px / full_w
         new_vb = f'viewBox="{sx:.2f} {vy:.2f} {slice_w:.2f} {vh:.2f}" preserveAspectRatio="none"'
         sliced = re.sub(r'viewBox\s*=\s*"[^"]+"(?:\s+preserveAspectRatio\s*=\s*"[^"]+")?', new_vb, raw_svg, count=1)
         return "data:image/svg+xml;utf8," + urllib.parse.quote(sliced, safe="")
@@ -1713,7 +1723,7 @@ class Esp32DeckSync:
                 slot_opacity = global_opacity
             is_raster = self._is_raster_image(img_src)
             is_strip_slot = bool(cfg.get("_force_cover"))
-            use_glass_compose = bool(bg_img_src) or (bool(deck_wallpaper) and slot_opacity < 100)
+            use_glass_compose = bool(bg_img_src) or is_strip_slot or (bool(deck_wallpaper) and slot_opacity < 100)
             is_cover = 1 if (is_raster or is_strip_slot or use_glass_compose) else 0
             has_label = bool(label.strip())
             is_multiline = "\n" in label
@@ -1744,7 +1754,7 @@ class Esp32DeckSync:
                 sc = int(cfg.get("_span_count") or 1)
                 ss_idx = int(cfg.get("_span_seg") or 0)
                 glass_sig = f"|g:{bg_h}|{wp_hash}|{slot_opacity}|{global_blur}|{i}|{sc}:{ss_idx}" if use_glass_compose else ""
-                raw_key = f"v6|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
+                raw_key = f"v7|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
                 img_hash = hashlib.sha1(raw_key.encode("utf-8", errors="ignore")).hexdigest()[:10]
 
             pkt = {

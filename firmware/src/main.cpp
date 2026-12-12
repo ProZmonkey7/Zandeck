@@ -1142,7 +1142,7 @@ void setup() {
   applyDisplayInit();
 
   tileSprite.setColorDepth(16);
-  tileSprite.createSprite(TILE_W, TILE_H);
+  tileSprite.createSprite(TILE_W + GAP_X, TILE_H);
 
   drawSplashScreen(tft, theme, "Waiting for Zandeck desktop app...");
   sendReadyPacket();
