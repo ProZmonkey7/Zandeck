@@ -8,12 +8,12 @@ Zandeck's physical pad firmware (`firmware/`) drives a **3.5" 480×320 SPI ILI94
 
 Defined in [`firmware/platformio.ini`](../firmware/platformio.ini) and `BOARD_DEFS` in [`esp32_bridge.py`](../esp32_bridge.py):
 
-| Board | PlatformIO Env(s) | SPI Architecture | Notes |
-| --- | --- | --- | --- |
-| **ESP32-S3** | `esp32-s3` (USB-CDC), `esp32-s3-uart` | Shared FSPI (SPI2) | Default PlatformIO environment. Use `-uart` if connecting via the UART/CH340 port instead of native USB. |
-| **ESP32-S2** | `esp32-s2` (USB-CDC), `esp32-s2-uart` | Shared FSPI (SPI2) | Same pinout as ESP32-S3. |
-| **ESP32-WROOM-32** | `esp32-wroom` | Dedicated VSPI (LCD) + HSPI (Touch) | No Y-wires required — separate SPI buses for display and touch. |
-| **RP2040-Zero** | `rp2040-zero` | Dedicated SPI0 (LCD) + SPI1 (Touch) | Flashes via UF2 bootloader (`earlephilhower` core), zero Zadig drivers needed. |
+| Board | PlatformIO Env(s) | SPI Architecture | Status | Notes |
+| --- | --- | --- | --- | --- |
+| **RP2040-Zero** | `rp2040-zero` | Dedicated SPI0 (LCD) + SPI1 (Touch) | Hardware-tested | Flashes via UF2 bootloader (`earlephilhower` core), zero Zadig drivers needed. |
+| **ESP32-WROOM-32** | `esp32-wroom` | Dedicated VSPI (LCD) + HSPI (Touch) | Hardware-tested | No Y-wires required — separate SPI buses for display and touch. |
+| **ESP32-S3** | `esp32-s3` (USB-CDC), `esp32-s3-uart` | Shared FSPI (SPI2) | Experimental (builds cleanly) | Default PlatformIO environment. Use `-uart` if connecting via the UART/CH340 port instead of native USB. |
+| **ESP32-S2** | `esp32-s2` (USB-CDC), `esp32-s2-uart` | Shared FSPI (SPI2) | Experimental (builds cleanly) | Same pinout as ESP32-S3. |
 
 ---
 

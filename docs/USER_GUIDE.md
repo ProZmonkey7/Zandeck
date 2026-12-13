@@ -48,7 +48,7 @@ Open the **Add-Ons** tab to manage drop-in Python add-ons:
 - **+ Install .py Add-On / Reload Folder:** Import a new or updated `.py` add-on directly into Zandeck and hot-reload it without restarting or rebuilding.
 - **Download Template:** Saves [`_addon_template.py`](../addons/_addon_template.py) if you want to write your own.
 
-### Bundled Add-Ons (13)
+### Bundled Add-Ons (14)
 
 | Add-On | File | Highlights |
 | --- | --- | --- |
@@ -62,6 +62,7 @@ Open the **Add-Ons** tab to manage drop-in Python add-ons:
 | **Script Forge** | `script_forge.py` | Run local Python/PowerShell/CLI scripts on press, on a poll interval, or as live stdout streams into `live_text`, `status_led`, or `progress_bar` Touch Bars. |
 | **Server Deck** | `server_deck.py` | CubeCoders AMP game server panel overview, instance status & metrics, start/stop/restart, quick backups, console commands, webhooks, and `server_strip`. |
 | **Smart Hub** | `smart_hub.py` | Home Assistant REST controls for lights, switches, thermostats, brightness/temp steppers, live sensors, and one-tap scenes. |
+| **Steam Hub** | `steam_hub.py` | Local Steam library discovery, paginated game launcher tiles with cover art, live playing status, achievement tracking, and quick Steam controls. |
 | **Touch Strip Pro** | `touch_strip.py` | Multi-key (2–5 wide) Windows per-app Audio Mixer strip, Media Control bar, CPU/RAM/Disk/Net Telemetry strip, Clock Banner, and Custom Mix strip. |
 | **Voice Relay** | `voice_relay.py` | Send natural-language commands, broadcasts, and routines to Home Assistant Assist (with auto-detected Gemini/LLM conversation agents), Assistant Relay, or webhooks, plus local TTS. |
 | **Volt Watch** | `volt_watch.py` | Wireless headset, mouse, keyboard, and laptop battery tiles, lowest-battery alert, Bluetooth toggle/reconnect, and multi-key `battery_strip`. |
