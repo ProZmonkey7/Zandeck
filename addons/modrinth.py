@@ -313,6 +313,7 @@ _PROC_CACHE: dict = {"mc_profile": "", "app_open": False, "ts": 0.0}
 _PROC_INFLIGHT = False
 _PROC_TTL = 5.0
 _GUARD_ARMED: dict = {}       # guard_key -> expires_ts
+_GUARD_TIMERS: dict = {}      # guard_key -> threading.Timer
 _UNLOADED = False
 _HTTP_SESSION = None
 
@@ -584,10 +585,17 @@ def _refresh_project_stats_async(slug: str):
         finally:
             with _STATE_LOCK:
                 if not _UNLOADED:
+                    now = time.time()
                     if fetched is not None:
-                        _STATS_CACHE[slug] = {"ts": time.time(), "data": fetched}
-                    elif slug not in _STATS_CACHE:
-                        _STATS_CACHE[slug] = {"ts": time.time(), "data": None}
+                        _STATS_CACHE[slug] = {"ts": now, "data": fetched}
+                    elif slug in _STATS_CACHE:
+                        # Back off ~15s on transient failure instead of hammering API every poll
+                        _STATS_CACHE[slug]["ts"] = now - 40.0
+                    else:
+                        _STATS_CACHE[slug] = {"ts": now - 40.0, "data": None}
+                    while len(_STATS_CACHE) > 64:
+                        oldest = min(_STATS_CACHE.items(), key=lambda kv: kv[1].get("ts", 0))[0]
+                        _STATS_CACHE.pop(oldest, None)
                 _STATS_INFLIGHT.discard(slug)
 
     threading.Thread(target=_worker, daemon=True).start()
@@ -643,6 +651,12 @@ def _check_kill_guard(guard_key: str, ctx: dict) -> bool:
         exp = _GUARD_ARMED.get(guard_key, 0.0)
         if now <= exp:
             _GUARD_ARMED.pop(guard_key, None)
+            old_t = _GUARD_TIMERS.pop(guard_key, None)
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
             if sid and callable(set_lbl):
                 set_lbl(sid, "Kill MC")
             return True
@@ -656,12 +670,23 @@ def _check_kill_guard(guard_key: str, ctx: dict) -> bool:
                 if _GUARD_ARMED.get(k) != expected:
                     return
                 _GUARD_ARMED.pop(k, None)
+                _GUARD_TIMERS.pop(k, None)
             try:
                 fn(s_id, "Kill MC")
             except Exception:
                 pass
 
-        threading.Timer(5.1, _clear_arm).start()
+        tmr = threading.Timer(5.1, _clear_arm)
+        tmr.daemon = True
+        with _STATE_LOCK:
+            old_t = _GUARD_TIMERS.pop(guard_key, None)
+            _GUARD_TIMERS[guard_key] = tmr
+        if old_t is not None:
+            try:
+                old_t.cancel()
+            except Exception:
+                pass
+        tmr.start()
     return False
 
 
@@ -677,6 +702,8 @@ def on_unload():
     global _UNLOADED, _HTTP_SESSION, _PROC_INFLIGHT
     with _STATE_LOCK:
         _UNLOADED = True
+        timers = list(_GUARD_TIMERS.values())
+        _GUARD_TIMERS.clear()
         _STATS_CACHE.clear()
         _STATS_INFLIGHT.clear()
         _GUARD_ARMED.clear()
@@ -686,6 +713,11 @@ def on_unload():
         _PROC_INFLIGHT = False
         sess = _HTTP_SESSION
         _HTTP_SESSION = None
+    for t in timers:
+        try:
+            t.cancel()
+        except Exception:
+            pass
     if sess is not None:
         try:
             sess.close()
@@ -731,9 +763,15 @@ def execute(action_id: str, params: dict, ctx: dict):
                 os.startfile("modrinth://")
                 log("[Modrinth] Opened modrinth:// protocol")
             except Exception:
-                webbrowser.open("https://modrinth.com/app")
+                if callable(open_url):
+                    open_url("https://modrinth.com/app")
+                else:
+                    webbrowser.open("https://modrinth.com/app")
         else:
-            webbrowser.open("https://modrinth.com/app")
+            if callable(open_url):
+                open_url("https://modrinth.com/app")
+            else:
+                webbrowser.open("https://modrinth.com/app")
         return
 
     if action_id == "open_folder":

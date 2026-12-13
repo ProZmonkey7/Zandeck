@@ -439,6 +439,8 @@ _TASKS: dict = {}           # task_id -> task dict
 _RESULTS: dict = {}         # task_id -> {"raw", "parsed", "ok", "rc", "ts"}
 _STREAMS: dict = {}         # task_id -> {"proc": Popen, "running": bool}
 _RUN_INFLIGHT: set = set()  # task_id currently running asynchronously
+_MANUALLY_STOPPED: set = set()  # task_id explicitly stopped by user (don't auto-respawn on poll)
+_STREAM_LAST_START: dict = {}   # task_id -> monotonic/epoch timestamp of last start attempt
 
 _SAFE_ID_RE = re.compile(r"^[a-z0-9_]{1,48}$")
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -641,7 +643,13 @@ def _build_argv(task: dict, extra_args: str = "") -> tuple[list | None, str]:
         base_name = os.path.basename(exe_path).lower()
         if not policy.get("allow_extra_eval") and (base_name in _EVAL_INTERPRETERS or base_name.startswith("python")):
             for tok in add_args:
-                if tok.lower() in _INLINE_EVAL_FLAGS:
+                low = tok.lower()
+                is_eval_flag = (
+                    low in _INLINE_EVAL_FLAGS
+                    or any(low.startswith(f + "=") for f in _INLINE_EVAL_FLAGS)
+                    or (not base_args and len(low) > 2 and low[:2] in ("-c", "-e", "-r"))
+                )
+                if is_eval_flag:
                     return None, f"Blocked inline eval flag '{tok}' in extra_args."
     return [exe_path, *base_args, *add_args], ""
 
@@ -784,8 +792,10 @@ def _terminate_process_tree(proc):
         pass
 
 
-def _stop_stream(task_id: str) -> bool:
+def _stop_stream(task_id: str, manual: bool = False) -> bool:
     with _STATE_LOCK:
+        if manual:
+            _MANUALLY_STOPPED.add(task_id)
         entry = _STREAMS.pop(task_id, None)
     if not entry:
         return False
@@ -797,8 +807,10 @@ def _stop_stream(task_id: str) -> bool:
 
 def _start_stream(task: dict, log=print) -> tuple[bool, str]:
     tid = task["id"]
-    _stop_stream(tid)
+    _stop_stream(tid, manual=False)
     with _STATE_LOCK:
+        _MANUALLY_STOPPED.discard(tid)
+        _STREAM_LAST_START[tid] = time.time()
         if len(_STREAMS) >= _MAX_STREAMS:
             return False, f"Stream limit reached ({_MAX_STREAMS} active streams)."
     argv, err = _build_argv(task)
@@ -900,12 +912,13 @@ def _make_progress_bar_uri(pct: float, title: str, readout: str, fill_hex: str, 
         bar_w = round((clamped / 100.0) * bw, 1)
         safe_title = _xml_escape((title or "")[: span * 9])
         safe_readout = _xml_escape((readout or f"{int(round(clamped))}%")[:10])
+        fill_rect = f'<rect x="10" y="72" width="{bar_w:.1f}" height="10" rx="5" fill="{color}"/>' if bar_w > 0.5 else ""
         svg = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" preserveAspectRatio="none">'
             f'<text x="10" y="28" fill="{sub}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">{safe_title}</text>'
             f'<text x="{w - 10:.0f}" y="54" text-anchor="end" fill="{txt}" font-family="Segoe UI, sans-serif" font-size="21" font-weight="800">{safe_readout}</text>'
             f'<rect x="10" y="72" width="{bw:.1f}" height="10" rx="5" fill="{border}"/>'
-            f'<rect x="10" y="72" width="{bar_w:.1f}" height="10" rx="5" fill="{color}"/>'
+            f'{fill_rect}'
             '</svg>'
         )
         return "data:image/svg+xml;utf8," + urllib.parse.quote(svg, safe="")
@@ -913,12 +926,13 @@ def _make_progress_bar_uri(pct: float, title: str, readout: str, fill_hex: str, 
     bar_w = round((clamped / 100.0) * 56.0, 1)
     safe_title = _xml_escape((title or "")[:12])
     safe_readout = _xml_escape((readout or f"{int(round(clamped))}%")[:10])
+    fill_rect_sm = f'<rect x="8" y="35" width="{bar_w}" height="10" rx="5" fill="{color}"/>' if bar_w > 0.5 else ""
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
         f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg}" stroke="{border}" stroke-width="2"/>'
         f'<text x="36" y="26" text-anchor="middle" fill="{txt}" font-family="sans-serif" font-size="14" font-weight="700">{safe_readout}</text>'
         f'<rect x="8" y="35" width="56" height="10" rx="5" fill="{border}"/>'
-        f'<rect x="8" y="35" width="{bar_w}" height="10" rx="5" fill="{color}"/>'
+        f'{fill_rect_sm}'
         f'<text x="36" y="60" text-anchor="middle" fill="{sub}" font-family="sans-serif" font-size="9.5" font-weight="600">{safe_title}</text>'
         '</svg>'
     )
@@ -935,6 +949,8 @@ def on_unload():
     with _STATE_LOCK:
         ids = list(_STREAMS.keys())
         _RUN_INFLIGHT.clear()
+        _MANUALLY_STOPPED.clear()
+        _STREAM_LAST_START.clear()
     for tid in ids:
         _stop_stream(tid)
 
@@ -1015,7 +1031,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
     if command_id == "test_task":
         tid = str(payload.get("task_id") or "").strip()
         with _STATE_LOCK:
-            task = _TASKS.get(tid)
+            task = dict(_TASKS[tid]) if tid in _TASKS else None
         if not task:
             return {"ok": False, "message": "Select a saved script task first.", "refresh_options": False}
         if task.get("mode") == "stream":
@@ -1027,16 +1043,18 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
 
     if command_id == "stop_stream":
         tid = str(payload.get("task_id") or "").strip()
-        if _stop_stream(tid):
+        if _stop_stream(tid, manual=True):
             return {"ok": True, "message": "Stopped live stream.", "refresh_options": True}
         return {"ok": False, "message": "No active live stream for that task.", "refresh_options": False}
 
     if command_id == "remove_task":
         tid = str(payload.get("task_id") or "").strip()
-        _stop_stream(tid)
+        _stop_stream(tid, manual=False)
         with _STATE_LOCK:
             removed = _TASKS.pop(tid, None)
             _RESULTS.pop(tid, None)
+            _MANUALLY_STOPPED.discard(tid)
+            _STREAM_LAST_START.pop(tid, None)
         _save_tasks()
         if not removed:
             return {"ok": False, "message": "Task not found.", "refresh_options": False}
@@ -1089,7 +1107,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         cmd = str(params.get("command") or "toggle")
         active = _is_stream_active(task["id"])
         if cmd == "stop" or (cmd == "toggle" and active):
-            _stop_stream(task["id"])
+            _stop_stream(task["id"], manual=True)
             log(f"[Script Forge] Stopped stream '{task['name']}'")
         else:
             ok, msg = _start_stream(task, log=log)
@@ -1134,9 +1152,14 @@ def _get_or_poll_result(task: dict, min_interval: int, log=print) -> dict:
     tid = task["id"]
     if task.get("mode") == "stream":
         if not _is_stream_active(tid):
-            _start_stream(task, log=log)
+            now = time.time()
+            with _STATE_LOCK:
+                manually_stopped = tid in _MANUALLY_STOPPED
+                last_start = _STREAM_LAST_START.get(tid, 0.0)
+            if not manually_stopped and (now - last_start) >= 15.0:
+                _start_stream(task, log=log)
         with _STATE_LOCK:
-            return dict(_RESULTS.get(tid) or {"raw": "Waiting...", "parsed": {"label": "Waiting...", "sub": task["name"][:12], "value": None, "max": None, "color": ""}, "ok": True, "rc": 0, "ts": 0})
+            return dict(_RESULTS.get(tid) or {"raw": "Stopped" if tid in _MANUALLY_STOPPED else "Waiting...", "parsed": {"label": "Stopped" if tid in _MANUALLY_STOPPED else "Waiting...", "sub": task["name"][:12], "value": None, "max": None, "color": ""}, "ok": True, "rc": 0, "ts": 0})
 
     now = time.time()
     with _STATE_LOCK:

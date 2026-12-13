@@ -546,11 +546,11 @@ def _get_mic_state() -> dict:
 def _get_gpu_percent() -> float:
     now = time.time()
     with _LOCK:
-        if now - _GPU_CACHE["ts"] < 4.0:
+        if now < _GPU_CACHE["ts"]:
             return _GPU_CACHE["val"]
     val = 0.0
+    next_ts = now + 4.0
     try:
-        si = None
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         res = subprocess.run(
             ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
@@ -561,11 +561,13 @@ def _get_gpu_percent() -> float:
         )
         if res.returncode == 0 and res.stdout.strip():
             val = float(res.stdout.strip().splitlines()[0].strip())
+    except FileNotFoundError:
+        next_ts = now + 300.0
     except Exception:
         pass
     with _LOCK:
         _GPU_CACHE["val"] = max(0.0, min(100.0, val))
-        _GPU_CACHE["ts"] = now
+        _GPU_CACHE["ts"] = next_ts
     return _GPU_CACHE["val"]
 
 
@@ -768,16 +770,15 @@ def _mini_icon_svg(kind: str, x: float, y: float, col: str, scale: float = 1.3) 
 
 
 def _strip_bg_rect(total_w: float, h: float, pal: dict, palette_key: str) -> str:
-    """In 'auto' mode, leave background transparent so Studio/Pad glass, wallpaper, key color & button BG show through."""
-    if not palette_key or palette_key == "auto":
-        return ""
-    return f'<rect x="0" y="0" width="{total_w:.0f}" height="{h:.0f}" fill="{pal["bg"]}"/>'
+    """Leave Touch Bar background transparent so Studio/Pad glass, wallpaper, key color & bezel show through."""
+    return ""
 
 
 def _render_strip_svg(segments: list[dict], span: int, palette_key: str = "auto", ctx: dict | None = None) -> str:
     pal = _resolve_palette(palette_key, ctx)
     seg_w = 86.0
-    total_w = seg_w * max(2, min(5, span))
+    eff_span = max(1, min(5, int(span)))
+    total_w = seg_w * eff_span
     h = 94.0
 
     parts = [
@@ -831,24 +832,33 @@ def _render_strip_svg(segments: list[dict], span: int, palette_key: str = "auto"
 def _render_media_strip_svg(span: int, vol_pct: int, muted: bool, palette_key: str = "auto", ctx: dict | None = None) -> str:
     pal = _resolve_palette(palette_key, ctx)
     seg_w = 86.0
-    total_w = seg_w * max(3, min(5, span))
+    eff_span = max(1, min(5, int(span)))
+    total_w = seg_w * eff_span
     h = 94.0
-    btns = [
-        ("Prev", "|<", pal["sub"]),
-        ("Play/Pause", "Play", pal["accent"]),
-        ("Next", ">|", pal["sub"]),
-    ]
-    if span == 4:
-        btns.append(("Mute" if not muted else "MUTED", f"{vol_pct}%", pal["muted"] if muted else pal["bar"]))
-    elif span >= 5:
-        btns.append(("Vol -", f"{vol_pct}%", pal["bar"]))
-        btns.append(("Vol +", "+", pal["accent"]))
+    if eff_span == 1:
+        btns = [("Play/Pause", "Play", pal["accent"])]
+    elif eff_span == 2:
+        btns = [
+            ("Play/Pause", "Play", pal["accent"]),
+            ("Next", ">|", pal["sub"]),
+        ]
+    else:
+        btns = [
+            ("Prev", "|<", pal["sub"]),
+            ("Play/Pause", "Play", pal["accent"]),
+            ("Next", ">|", pal["sub"]),
+        ]
+        if eff_span == 4:
+            btns.append(("Mute" if not muted else "MUTED", f"{vol_pct}%", pal["muted"] if muted else pal["bar"]))
+        elif eff_span >= 5:
+            btns.append(("Vol -", f"{vol_pct}%", pal["bar"]))
+            btns.append(("Vol +", "+", pal["accent"]))
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_w:.0f} {h:.0f}" preserveAspectRatio="none">',
         _strip_bg_rect(total_w, h, pal, palette_key),
     ]
-    for idx, (lbl, glyph, col) in enumerate(btns[:span]):
+    for idx, (lbl, glyph, col) in enumerate(btns[:eff_span]):
         x0 = idx * seg_w
         cx = x0 + seg_w / 2.0
         if idx > 0:
@@ -862,7 +872,8 @@ def _render_media_strip_svg(span: int, vol_pct: int, muted: bool, palette_key: s
 def _render_banner_svg(time_str: str, date_str: str, right_items: list[tuple[str, str, float]], span: int, palette_key: str, ctx: dict | None = None) -> str:
     pal = _resolve_palette(palette_key, ctx)
     seg_w = 86.0
-    total_w = seg_w * max(2, min(5, span))
+    eff_span = max(1, min(5, int(span)))
+    total_w = seg_w * eff_span
     h = 94.0
 
     # Align clock & each stat strictly inside its own 86px tile so no text or bar crosses an 8px physical gap
@@ -878,12 +889,13 @@ def _render_banner_svg(time_str: str, date_str: str, right_items: list[tuple[str
         _strip_bg_rect(total_w, h, pal, palette_key),
         f'<text x="43" y="48" text-anchor="middle" fill="{pal["text"]}" font-family="Segoe UI, sans-serif" font-size="25" font-weight="800">{_xml_escape(main_time)}</text>',
         f'<text x="43" y="74" text-anchor="middle" fill="{pal["accent"]}" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">{_xml_escape(day_name)}</text>',
-        f'<text x="129" y="48" text-anchor="middle" fill="{pal["text"]}" font-family="Segoe UI, sans-serif" font-size="22" font-weight="800">{_xml_escape(ampm or md_str)}</text>',
-        f'<text x="129" y="74" text-anchor="middle" fill="{pal["sub"]}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">{_xml_escape(md_str if ampm else "")}</text>',
     ]
+    if eff_span >= 2:
+        parts.append(f'<text x="129" y="48" text-anchor="middle" fill="{pal["text"]}" font-family="Segoe UI, sans-serif" font-size="22" font-weight="800">{_xml_escape(ampm or md_str)}</text>')
+        parts.append(f'<text x="129" y="74" text-anchor="middle" fill="{pal["sub"]}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700">{_xml_escape(md_str if ampm else "")}</text>')
 
-    if span >= 3 and right_items:
-        for idx, (lbl, val, pct) in enumerate(right_items[: span - 2]):
+    if eff_span >= 3 and right_items:
+        for idx, (lbl, val, pct) in enumerate(right_items[: eff_span - 2]):
             x0 = (idx + 2) * seg_w
             parts.append(
                 f'<line x1="{x0:.1f}" y1="12" x2="{x0:.1f}" y2="{h - 12:.1f}" stroke="{pal["divider"]}" stroke-width="1"/>'
@@ -1001,17 +1013,19 @@ def _metric_segment(kind: str, master: dict, apps: list[dict]) -> dict:
         except Exception:
             val = 0.0
         col = "#ef4444" if val >= 90 else ("#f59e0b" if val >= 75 else "#22c55e")
-        return {"title": "Disk C:", "value_text": f"{int(round(val))}%", "pct": val, "icon": "disk", "bar_color": col}
+        disk_lbl = "Disk C:" if os.name == "nt" else "Disk /"
+        return {"title": disk_lbl, "value_text": f"{int(round(val))}%", "pct": val, "icon": "disk", "bar_color": col}
     if kind == "net":
         mb_s = 0.0
         if psutil:
             io = psutil.net_io_counters()
-            now = time.time()
-            with _LOCK:
-                if _NET_PREV["ts"] > 0 and now > _NET_PREV["ts"]:
-                    dt = now - _NET_PREV["ts"]
-                    mb_s = max(0.0, ((io.bytes_recv - _NET_PREV["recv"]) + (io.bytes_sent - _NET_PREV["sent"])) / dt / (1024 * 1024))
-                _NET_PREV["sent"], _NET_PREV["recv"], _NET_PREV["ts"] = io.bytes_sent, io.bytes_recv, now
+            if io is not None:
+                now = time.time()
+                with _LOCK:
+                    if _NET_PREV["ts"] > 0 and now > _NET_PREV["ts"]:
+                        dt = now - _NET_PREV["ts"]
+                        mb_s = max(0.0, ((io.bytes_recv - _NET_PREV["recv"]) + (io.bytes_sent - _NET_PREV["sent"])) / dt / (1024 * 1024))
+                    _NET_PREV["sent"], _NET_PREV["recv"], _NET_PREV["ts"] = io.bytes_sent, io.bytes_recv, now
         return {"title": "Network", "value_text": f"{mb_s:.1f}MB", "pct": min(100.0, mb_s * 5.0), "icon": "net", "bar_color": "#38bdf8"}
     if kind == "battery":
         batt = psutil.sensors_battery() if psutil else None
@@ -1173,14 +1187,12 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
 
     if widget_id == "media_strip":
         master, _ = _get_windows_audio_state()
-        m_span = max(3, min(5, span))
-        uri = _render_media_strip_svg(m_span, master["pct"], master["muted"], accent, ctx)
-        return {"label": "", "image": uri, "color": "", "col_span": m_span}
+        uri = _render_media_strip_svg(span, master["pct"], master["muted"], accent, ctx)
+        return {"label": "", "image": uri, "color": "", "col_span": span}
 
     if widget_id == "telemetry_strip":
-        master, apps = _get_windows_audio_state()
         order = ["cpu", "ram", "disk", "net", "battery"][:span]
-        segs = [_metric_segment(k, master, apps) for k in order]
+        segs = [_metric_segment(k, {}, []) for k in order]
         return {"label": "", "image": _render_strip_svg(segs, span, accent, ctx), "color": "", "col_span": span}
 
     if widget_id == "status_banner":
@@ -1221,7 +1233,11 @@ def on_widget_press(widget_id: str, params: dict, ctx: dict):
 
     if widget_id == "media_strip":
         span = _clamp_span(params.get("span"), sid)
-        if seg_idx == 0:
+        if span == 1:
+            _send_media_vk(0xB3)  # VK_MEDIA_PLAY_PAUSE
+        elif span == 2:
+            _send_media_vk(0xB3 if seg_idx == 0 else 0xB0)
+        elif seg_idx == 0:
             _send_media_vk(0xB1)  # VK_MEDIA_PREV_TRACK
         elif seg_idx == 1:
             _send_media_vk(0xB3)  # VK_MEDIA_PLAY_PAUSE
@@ -1248,9 +1264,10 @@ def on_widget_press(widget_id: str, params: dict, ctx: dict):
             if ch_id:
                 _adjust_channel(ch_id, mode=tap_mode)
                 log(f"[Touch Strip] {tap_mode} on {segs[seg_idx].get('title', ch_id)}")
-                return
-        _adjust_channel("master", mode=tap_mode)
-        log(f"[Touch Strip] {tap_mode} on Master")
+            return
+        if widget_id == "audio_mixer_strip":
+            _adjust_channel("master", mode=tap_mode)
+            log(f"[Touch Strip] {tap_mode} on Master")
     elif widget_id == "status_banner":
         _adjust_channel("master", mode="mute")
         log("[Touch Strip] Toggled Master mute")

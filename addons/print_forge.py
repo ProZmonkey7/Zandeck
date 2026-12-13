@@ -359,7 +359,7 @@ ADDON = {
             "id": "print_strip",
             "label": "Print Telemetry Strip",
             "description": "Wide multi-slot bar showing Print Progress + ETR, Extruder Temp, and Bed Temp side-by-side. Tap to Pause/Resume!",
-            "icon": "ring",
+            "icon": "printer",
             "interval": 5,
             "fields": [
                 {
@@ -412,6 +412,7 @@ _UNLOADED = False
 _DATA_DIR = ""
 _PRINTERS: dict = {}
 _GUARD_ARMED: dict = {}
+_GUARD_TIMERS: dict = {}
 _SAFE_ID_RE = re.compile(r"^[a-z0-9_]{1,48}$")
 _SAFE_GCODE_RE = re.compile(r"^[A-Za-z0-9_ =.,:+-]{1,120}$")
 
@@ -642,17 +643,28 @@ def _render_progress_ring_svg(pct: float, state: str, etr: str, theme: dict | No
     if st in ring_colors:
         txt_col, sub_col = "#f8fafc", "#cbd5e1"
     r = 26.0
-    circ = 2.0 * math.pi * r
-    offset = circ * (1.0 - clamped / 100.0)
+    if clamped >= 99.5:
+        arc_el = f'<circle cx="36" cy="36" r="{r}" fill="none" stroke="{ring_col}" stroke-width="5.5"/>'
+    elif clamped > 0.5:
+        steps = max(3, int(round(40 * clamped / 100.0)))
+        sweep = 2.0 * math.pi * (clamped / 100.0)
+        pts = []
+        for idx in range(steps + 1):
+            ang = -math.pi / 2.0 + sweep * (idx / steps)
+            pts.append(f"{36.0 + r * math.cos(ang):.2f},{36.0 + r * math.sin(ang):.2f}")
+        arc_el = (
+            f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ring_col}" '
+            'stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    else:
+        arc_el = ""
     center_top = f"{int(round(clamped))}%" if st in ("printing", "paused", "complete") else st[:7].title()
     sub = etr if (st == "printing" and etr) else st[:9].title()
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
         f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg_col}" stroke="{border_col}" stroke-width="2"/>'
         f'<circle cx="36" cy="36" r="{r}" fill="none" stroke="{border_col}" stroke-width="5.5"/>'
-        f'<circle cx="36" cy="36" r="{r}" fill="none" stroke="{ring_col}" stroke-width="5.5" '
-        f'stroke-linecap="round" stroke-dasharray="{circ:.2f}" stroke-dashoffset="{offset:.2f}" '
-        'transform="rotate(-90 36 36)"/>'
+        f'{arc_el}'
         f'<text x="36" y="35" text-anchor="middle" fill="{txt_col}" font-family="sans-serif" font-size="14" font-weight="800">{_xml_escape(center_top)}</text>'
         f'<text x="36" y="48" text-anchor="middle" fill="{sub_col}" font-family="sans-serif" font-size="8.5" font-weight="600">{_xml_escape(sub)}</text>'
         '</svg>'
@@ -668,17 +680,19 @@ def _render_temps_svg(nozzle: float, nozzle_t: float, bed: float, bed_t: float, 
     b_pct = min(100.0, (bed / max(110.0, bed_t or 110.0)) * 100.0)
     n_w = round((n_pct / 100.0) * 54.0, 1)
     b_w = round((b_pct / 100.0) * 54.0, 1)
-    n_lbl = f"E {int(round(nozzle))}/{int(round(nozzle_t))}°"
-    b_lbl = f"B {int(round(bed))}/{int(round(bed_t))}°"
+    n_lbl = f"E {int(round(nozzle))}/{int(round(nozzle_t))}C"
+    b_lbl = f"B {int(round(bed))}/{int(round(bed_t))}C"
+    n_bar = f'<rect x="9" y="24" width="{n_w}" height="7" rx="3.5" fill="#f97316"/>' if n_w > 0.5 else ""
+    b_bar = f'<rect x="9" y="52" width="{b_w}" height="7" rx="3.5" fill="#38bdf8"/>' if b_w > 0.5 else ""
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
         f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg}" stroke="{border}" stroke-width="2"/>'
         f'<text x="36" y="19" text-anchor="middle" fill="#f97316" font-family="sans-serif" font-size="10.5" font-weight="700">{_xml_escape(n_lbl)}</text>'
         f'<rect x="9" y="24" width="54" height="7" rx="3.5" fill="{border}"/>'
-        f'<rect x="9" y="24" width="{n_w}" height="7" rx="3.5" fill="#f97316"/>'
+        f'{n_bar}'
         f'<text x="36" y="47" text-anchor="middle" fill="#38bdf8" font-family="sans-serif" font-size="10.5" font-weight="700">{_xml_escape(b_lbl)}</text>'
         f'<rect x="9" y="52" width="54" height="7" rx="3.5" fill="{border}"/>'
-        f'<rect x="9" y="52" width="{b_w}" height="7" rx="3.5" fill="#38bdf8"/>'
+        f'{b_bar}'
         '</svg>'
     )
     return "data:image/svg+xml;utf8," + urllib.parse.quote(svg, safe="")
@@ -686,7 +700,6 @@ def _render_temps_svg(nozzle: float, nozzle_t: float, bed: float, bed_t: float, 
 
 def _render_print_strip_svg(name: str, state: str, pct: float, etr: str, nozzle: float, nozzle_t: float, bed: float, bed_t: float, span: int, theme: dict | None = None) -> str:
     t = theme if isinstance(theme, dict) else {}
-    bg = t.get("panel") or "#141118"
     border = t.get("border") or "rgba(255,255,255,0.16)"
     txt = t.get("text") or "#f8fafc"
     sub = t.get("muted") or "#cbd5e1"
@@ -698,8 +711,8 @@ def _render_print_strip_svg(name: str, state: str, pct: float, etr: str, nozzle:
     st_col = "#22c55e" if st == "printing" else ("#f59e0b" if st == "paused" else ("#ef4444" if st == "error" else accent))
     items = [
         (f"{name[:10]}", f"{int(round(pct))}%", pct, st_col),
-        ("Extruder", f"{int(round(nozzle))}/{int(round(nozzle_t))}°", min(100.0, (nozzle / max(260.0, nozzle_t or 260.0)) * 100.0), "#f97316"),
-        ("Bed Temp", f"{int(round(bed))}/{int(round(bed_t))}°", min(100.0, (bed / max(110.0, bed_t or 110.0)) * 100.0), "#38bdf8"),
+        ("Extruder", f"{int(round(nozzle))}/{int(round(nozzle_t))}C", min(100.0, (nozzle / max(260.0, nozzle_t or 260.0)) * 100.0), "#f97316"),
+        ("Bed Temp", f"{int(round(bed))}/{int(round(bed_t))}C", min(100.0, (bed / max(110.0, bed_t or 110.0)) * 100.0), "#38bdf8"),
         ("Remaining", etr or st.title()[:7], pct, accent),
     ][:span]
     parts = [
@@ -737,9 +750,16 @@ def on_unload():
     global _UNLOADED
     _UNLOADED = True
     with _STATE_LOCK:
+        timers = list(_GUARD_TIMERS.values())
+        _GUARD_TIMERS.clear()
         _GUARD_ARMED.clear()
         _CAM_CACHE.clear()
         _CAM_INFLIGHT.clear()
+    for t in timers:
+        try:
+            t.cancel()
+        except Exception:
+            pass
 
 
 def get_options(source: str) -> list:
@@ -841,6 +861,12 @@ def _check_guard(key: str, label: str, ctx: dict, reset_label: str = "") -> bool
         exp = _GUARD_ARMED.get(key, 0.0)
         if now <= exp:
             _GUARD_ARMED.pop(key, None)
+            old_t = _GUARD_TIMERS.pop(key, None)
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
             if sid and callable(set_lbl) and reset_label:
                 set_lbl(sid, reset_label)
             return True
@@ -854,11 +880,22 @@ def _check_guard(key: str, label: str, ctx: dict, reset_label: str = "") -> bool
                     if _GUARD_ARMED.get(k) != expected:
                         return
                     _GUARD_ARMED.pop(k, None)
+                    _GUARD_TIMERS.pop(k, None)
                 try:
                     fn(s_id, r_lbl)
                 except Exception:
                     pass
-            threading.Timer(5.1, _clear_arm).start()
+            tmr = threading.Timer(5.1, _clear_arm)
+            tmr.daemon = True
+            with _STATE_LOCK:
+                old_t = _GUARD_TIMERS.pop(key, None)
+                _GUARD_TIMERS[key] = tmr
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
+            tmr.start()
     return False
 
 

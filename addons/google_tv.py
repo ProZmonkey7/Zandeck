@@ -954,10 +954,21 @@ def _save_devices():
     path = _devices_file_path()
     with _STATE_LOCK:
         snap = dict(_DEVICES)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(snap, f, indent=2)
-    os.replace(tmp, path)
+        tmp = f"{path}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(snap, f, indent=2)
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _make_device_id(ip: str) -> str:
@@ -1526,9 +1537,12 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
             connected = _ASYNC.run(_finish(), timeout=10.0)
             with _STATE_LOCK:
                 _PENDING_PAIRS.pop(dev["id"], None)
+                old_client = _ATV_CLIENTS.pop(dev["id"], None)
                 _ATV_CLIENTS[dev["id"]] = connected
                 if dev["id"] in _DEVICES:
                     _DEVICES[dev["id"]]["paired"] = True
+            if old_client is not None and old_client is not connected:
+                _disconnect_atv_safe(old_client)
             _save_devices()
             return {"ok": True, "message": f"Paired with {dev['name']}! All remote & power keys are ready.", "refresh_options": True}
         except Exception as e:
@@ -1794,6 +1808,27 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
     _ensure_data_dir(ctx)
     dev = _resolve_device(str(params.get("device") or ""))
     if not dev:
+        if widget_id == "media_bar":
+            import urllib.parse as _up
+            try:
+                span = max(2, min(5, int(params.get("span") or 3)))
+            except (TypeError, ValueError):
+                span = 3
+            t = ctx.get("theme") if isinstance(ctx.get("theme"), dict) else {}
+            track = t.get("border") or "rgba(255,255,255,0.16)"
+            txt = t.get("text") or "#f8fafc"
+            sub = t.get("muted") or "#cbd5e1"
+            w = 86.0 * span
+            h = 94.0
+            bw = w - 24.0
+            svg = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" preserveAspectRatio="none">'
+                f'<text x="12" y="29" fill="{txt}" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700">Google TV</text>'
+                f'<text x="12" y="51" fill="{sub}" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="600">Add TV in Setup</text>'
+                f'<rect x="12" y="68" width="{bw:.1f}" height="10" rx="5" fill="{track}"/>'
+                '</svg>'
+            )
+            return {"label": "", "image": "data:image/svg+xml;utf8," + _up.quote(svg, safe=""), "color": "", "col_span": span}
         return {"label": "Add TV\nin Setup", "image": "", "color": ""}
 
     if widget_id == "power_status":
@@ -1834,20 +1869,20 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
             elif any(tok in cur_app for tok in meta.get("match", [])):
                 is_active = True
         if is_active:
-            return {"label": f"● {app_label[:11]}", "color": "#1d4ed8"}
+            return {"label": f"• {app_label[:11]}", "color": "#1d4ed8"}
         return {"label": app_label[:12], "color": ""}
 
     if widget_id == "playback_key":
         snap = _read_media_snapshot(dev)
         art_uri = _fetch_thumbnail_data_uri(snap["thumbnail_url"]) if snap["thumbnail_url"] else ""
         st = snap["player_state"]
-        icon = "⏸" if st == "PLAYING" else "▶"
+        icon = "||" if st == "PLAYING" else ">"
         if snap["duration"] > 0:
             prog = f"{_format_mmss(snap['current_time'])}/{_format_mmss(snap['duration'])}"
             return {"label": f"{icon} {prog}\n{(snap['title'] or snap['current_app'] or dev['name'])[:13]}", "image": art_uri}
         if snap["title"]:
             return {"label": f"{icon} {snap['title'][:12]}", "image": art_uri}
-        return {"label": f"▶ Idle\n{dev['name'][:11]}", "image": ""}
+        return {"label": f"> Idle\n{dev['name'][:11]}", "image": ""}
 
     if widget_id == "media_bar":
         from xml.sax.saxutils import escape as _xe

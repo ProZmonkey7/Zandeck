@@ -1174,7 +1174,12 @@ def render_glass_slot_b64(
                 tile = full_bg.crop((x0, 0, x0 + tile_w, 94))
         else:
             tile = _decode_source_to_pil(bg_image_src, (tile_w, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
-    elif wallpaper_src:
+    blur_r = (
+        min(6.0, blur_px / 2.2)
+        if (blur_px > 0 and opacity < 100 and not bg_image_src and ImageFilter is not None)
+        else 0.0
+    )
+    if wallpaper_src and tile is None:
         wp = _load_wallpaper_canvas(wallpaper_src, bg_rgb, base_dir=base_dir, data_dir=data_dir)
         if wp is not None:
             idx0 = max(0, min(14, int(slot_num) - 1))
@@ -1182,13 +1187,18 @@ def render_glass_slot_b64(
             row = idx0 // 5
             x0 = 9 + col * 94
             y0 = 11 + row * 102
-            tile = wp.crop((x0, y0, x0 + tile_w, y0 + 94))
+            pad = int(math.ceil(blur_r * 2.0)) if blur_r > 0 else 0
+            cx0 = max(0, x0 - pad)
+            cy0 = max(0, y0 - pad)
+            cx1 = min(wp.width, x0 + tile_w + pad)
+            cy1 = min(wp.height, y0 + 94 + pad)
+            tile = wp.crop((cx0, cy0, cx1, cy1))
+            if blur_r > 0:
+                tile = tile.filter(ImageFilter.GaussianBlur(radius=blur_r))
+                tile = tile.crop((x0 - cx0, y0 - cy0, x0 - cx0 + tile_w, y0 - cy0 + 94))
 
     if tile is None:
         tile = Image.new("RGB", (tile_w, 94), bg_rgb)
-
-    if blur_px > 0 and opacity < 100 and not bg_image_src and ImageFilter is not None:
-        tile = tile.filter(ImageFilter.GaussianBlur(radius=min(6.0, blur_px / 2.2)))
 
     tile_rgba = tile.convert("RGBA")
     if opacity > 0 and not bg_image_src:
@@ -1245,6 +1255,10 @@ def render_glass_slot_b64(
             draw_d.line([(83, dy), (83, min(84, dy + 4))], fill=dash_col, width=1)
 
     out_rgb = tile_rgba.convert("RGB")
+    if out_rgb.width == 94:
+        padded = Image.new("RGB", (96, out_rgb.height), bg_rgb)
+        padded.paste(out_rgb, (0, 0))
+        out_rgb = padded
     for quality in (82, 72, 60, 48):
         buf = io.BytesIO()
         out_rgb.save(buf, format="JPEG", quality=quality, optimize=True, progressive=False)
@@ -1771,7 +1785,7 @@ class Esp32DeckSync:
                 sc = int(cfg.get("_span_count") or 1)
                 ss_idx = int(cfg.get("_span_seg") or 0)
                 glass_sig = f"|g:{bg_h}|{wp_hash}|{slot_opacity}|{global_blur}|{i}|{sc}:{ss_idx}" if use_glass_compose else ""
-                raw_key = f"v7|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
+                raw_key = f"v9|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
                 img_hash = hashlib.sha1(raw_key.encode("utf-8", errors="ignore")).hexdigest()[:10]
 
             pkt = {

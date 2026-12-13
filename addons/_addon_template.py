@@ -14,13 +14,14 @@ What this template demonstrates:
   6. Clean resource shutdown on hot-reload (`on_unload()`)
 
 Important SVG rule for live widgets:
-  - Always return `data:image/svg+xml;utf8,` + `urllib.parse.quote(svg)` (NOT base64 SVG).
+  - Always return `data:image/svg+xml;utf8,` + `urllib.parse.quote(svg, safe="")` (NOT base64 SVG).
   - Avoid `<style>`, `<script>`, and `href` attributes (stripped by Zandeck's SVG sanitizer).
-  - For wide strips (`col_span` 2..5), use a viewBox of `col_span * 100` x `90` (e.g. `300x90` for 3 keys).
+  - For wide strips (`col_span` 2..5), use `viewBox="0 0 {col_span * 86} 94" preserveAspectRatio="none"` with a transparent background.
 """
 
 import json
 import os
+import threading
 import urllib.parse
 from datetime import datetime
 
@@ -36,6 +37,7 @@ _SVG_STARTER = (
 
 
 # 2. PERSISTENT SETTINGS (stored in ctx["data_dir"] so updates keep your data)
+_STATE_LOCK = threading.Lock()
 _DATA_DIR = ""
 _DEFAULT_SETTINGS = {"api_host": "http://127.0.0.1:8080", "greeting": "Hello"}
 
@@ -63,15 +65,22 @@ def _load_settings(ctx: dict = None) -> dict:
 
 def _save_settings(data: dict, ctx: dict = None) -> None:
     path = _settings_path(ctx)
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-    except Exception:
-        pass
+    with _STATE_LOCK:
+        tmp = f"{path}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _svg_data_uri(svg: str) -> str:
-    return "data:image/svg+xml;utf8," + urllib.parse.quote(svg)
+    return "data:image/svg+xml;utf8," + urllib.parse.quote(svg, safe="")
 
 
 def _esc(text: str) -> str:
@@ -85,30 +94,32 @@ def _esc(text: str) -> str:
 
 
 def _render_wide_strip_svg(title: str, value: str, pct: int, span: int, theme: dict) -> str:
-    """Render a theme-aware wide strip SVG (`span * 100` x `90`) that works in Studio & on the hardware pad."""
+    """Render a theme-aware wide strip SVG (`span * 86` x `94`, transparent bg) for Studio & hardware pad."""
     span = max(2, min(5, int(span)))
-    w = span * 100
-    h = 90
+    w = span * 86
+    h = 94
     pct = max(0, min(100, int(pct)))
 
-    panel = (theme or {}).get("panel") or "#1c1917"
-    surface = (theme or {}).get("surface") or "#292524"
     accent = (theme or {}).get("accent") or "#38bdf8"
     text_col = (theme or {}).get("text") or "#f5f5f4"
     muted = (theme or {}).get("muted") or "#a8a29e"
-    border = (theme or {}).get("border") or "#44403c"
+    track = (theme or {}).get("border") or "rgba(255,255,255,0.16)"
 
-    bar_w = w - 32
-    fill_w = max(0, int(bar_w * pct / 100))
+    bar_w = w - 24
+    fill_w = round((pct / 100.0) * bar_w, 1)
+    fill_rect = (
+        f'<rect x="12" y="54" width="{fill_w:.1f}" height="12" rx="6" fill="{accent}"/>'
+        if fill_w > 0.5
+        else ""
+    )
 
     svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
-        f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="12" fill="{panel}" stroke="{border}" stroke-width="1.5"/>'
-        f'<text x="16" y="28" fill="{muted}" font-family="sans-serif" font-size="13" font-weight="600">{_esc(title)}</text>'
-        f'<text x="{w - 16}" y="28" text-anchor="end" fill="{text_col}" font-family="sans-serif" font-size="18" font-weight="700">{_esc(value)}</text>'
-        f'<rect x="16" y="48" width="{bar_w}" height="14" rx="7" fill="{surface}"/>'
-        f'<rect x="16" y="48" width="{fill_w}" height="14" rx="7" fill="{accent}"/>'
-        f'<text x="16" y="78" fill="{muted}" font-family="sans-serif" font-size="10">Tap left/right segments to interact</text>'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" preserveAspectRatio="none">'
+        f'<text x="12" y="28" fill="{muted}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">{_esc(title)}</text>'
+        f'<text x="{w - 12}" y="28" text-anchor="end" fill="{text_col}" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800">{_esc(value)}</text>'
+        f'<rect x="12" y="54" width="{bar_w}" height="12" rx="6" fill="{track}"/>'
+        f'{fill_rect}'
+        f'<text x="12" y="83" fill="{muted}" font-family="Segoe UI, sans-serif" font-size="10">Tap left/right segments to interact</text>'
         f'</svg>'
     )
     return _svg_data_uri(svg)
@@ -314,7 +325,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
         sec = datetime.now().second
         pct = int(sec * 100 / 59)
         img = _render_wide_strip_svg(title, f"{pct}%", pct, span, ctx.get("theme") or {})
-        return {"label": "", "image": img, "col_span": span}
+        return {"label": "", "image": img, "color": "", "col_span": span}
 
     return "OK"
 

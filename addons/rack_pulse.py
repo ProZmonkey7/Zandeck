@@ -356,6 +356,7 @@ _UNLOADED = False
 _DATA_DIR = ""
 _NODES: dict = {}
 _GUARD_ARMED: dict = {}
+_GUARD_TIMERS: dict = {}
 
 _SAFE_ID_RE = re.compile(r"^[a-z0-9_]{1,48}$")
 _SAFE_SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
@@ -633,9 +634,16 @@ def on_unload():
     global _UNLOADED
     _UNLOADED = True
     with _STATE_LOCK:
+        timers = list(_GUARD_TIMERS.values())
+        _GUARD_TIMERS.clear()
         _GUARD_ARMED.clear()
         _OVERVIEW_CACHE.clear()
         _OVERVIEW_INFLIGHT.clear()
+    for t in timers:
+        try:
+            t.cancel()
+        except Exception:
+            pass
 
 
 def get_options(source: str) -> list:
@@ -747,6 +755,12 @@ def _check_guard(key: str, text: str, ctx: dict, reset_label: str = "") -> bool:
         exp = _GUARD_ARMED.get(key, 0.0)
         if now <= exp:
             _GUARD_ARMED.pop(key, None)
+            old_t = _GUARD_TIMERS.pop(key, None)
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
             if sid and callable(set_lbl) and reset_label:
                 set_lbl(sid, reset_label)
             return True
@@ -760,11 +774,22 @@ def _check_guard(key: str, text: str, ctx: dict, reset_label: str = "") -> bool:
                     if _GUARD_ARMED.get(k) != expected:
                         return
                     _GUARD_ARMED.pop(k, None)
+                    _GUARD_TIMERS.pop(k, None)
                 try:
                     fn(s_id, r_lbl)
                 except Exception:
                     pass
-            threading.Timer(5.1, _clear_arm).start()
+            tmr = threading.Timer(5.1, _clear_arm)
+            tmr.daemon = True
+            with _STATE_LOCK:
+                old_t = _GUARD_TIMERS.pop(key, None)
+                _GUARD_TIMERS[key] = tmr
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
+            tmr.start()
     return False
 
 
@@ -807,7 +832,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         if not _SAFE_DOCKER_ID_RE.match(cid):
             return
         with _STATE_LOCK:
-            node = _NODES.get(nid)
+            node = dict(_NODES[nid]) if nid in _NODES else None
         if not node:
             return
         op = str(params.get("operation") or "restart")
@@ -862,7 +887,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
             return {"label": "Pick VM\nin Setup", "color": ""}
         nid, pve_node, wtype, vmid = parts
         with _STATE_LOCK:
-            node = _NODES.get(nid)
+            node = dict(_NODES[nid]) if nid in _NODES else None
         if not node or not (_SAFE_PVE_NODE_RE.match(pve_node) and wtype in ("qemu", "lxc") and vmid.isdigit()):
             return {"label": "No Node", "color": ""}
         st, err = _pve_request(node, "GET", f"nodes/{pve_node}/{wtype}/{vmid}/status/current")
@@ -881,7 +906,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
             return {"label": "Pick Docker\nin Setup", "color": ""}
         nid, cid = ckey.split("::", 1)
         with _STATE_LOCK:
-            node = _NODES.get(nid)
+            node = dict(_NODES[nid]) if nid in _NODES else None
         if not node or not _SAFE_DOCKER_ID_RE.match(cid):
             return {"label": "No Docker", "color": ""}
         try:
@@ -952,13 +977,52 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
                 ]
             else:
                 items = [(node["name"][:12], "Offline", 0.0, "#ef4444")]
+        elif node["kind"] == "netdata":
+            if requests is None:
+                items = [(node["name"][:12], "No requests", 0.0, "#ef4444")]
+            else:
+                try:
+                    r = requests.get(
+                        f"{node['endpoint']}/api/v1/data?chart=system.cpu&after=-1&points=1&format=json",
+                        timeout=3.5,
+                        verify=bool(node.get("verify_tls", False)),
+                    )
+                    if r.status_code == 200:
+                        d = r.json() if r.content else {}
+                        rows = d.get("data") if isinstance(d, dict) else None
+                        row = rows[0] if isinstance(rows, list) and rows else []
+                        cpu = min(100.0, max(0.0, sum(float(v) for v in row[1:] if isinstance(v, (int, float)))))
+                        items = [
+                            (f"{node['name'][:9]} CPU", f"{int(round(cpu))}%", cpu, _health_color(cpu)),
+                            ("Netdata", "Online", 100.0, accent),
+                        ]
+                    else:
+                        items = [(node["name"][:12], f"HTTP {r.status_code}", 0.0, "#ef4444")]
+                except Exception:
+                    items = [(node["name"][:12], "Offline", 0.0, "#ef4444")]
+        elif node["kind"] == "docker":
+            if requests is None:
+                items = [(node["name"][:12], "No requests", 0.0, "#ef4444")]
+            else:
+                try:
+                    r = requests.get(
+                        f"{node['endpoint']}/containers/json?all=1",
+                        **_docker_request_kwargs(node, timeout=3.5),
+                    )
+                    if r.status_code == 200:
+                        raw = r.json()
+                        ctns = raw if isinstance(raw, list) else []
+                        up = sum(1 for x in ctns if isinstance(x, dict) and str(x.get("State") or "").lower() == "running")
+                        items = [
+                            (node["name"][:12], "Online", 100.0, accent),
+                            ("Containers", f"{up}/{len(ctns)}", (up / max(1, len(ctns))) * 100.0 if ctns else 0.0, "#38bdf8"),
+                        ]
+                    else:
+                        items = [(node["name"][:12], f"HTTP {r.status_code}", 0.0, "#ef4444")]
+                except Exception:
+                    items = [(node["name"][:12], "Offline", 0.0, "#ef4444")]
         else:
-            c = node.get("containers") or []
-            up = sum(1 for x in c if x.get("state") == "running")
-            items = [
-                (node["name"][:12], "Online", 100.0, accent),
-                ("Containers", f"{up}/{len(c)}", (up / max(1, len(c))) * 100.0 if c else 0.0, "#38bdf8"),
-            ]
+            items = [(node["name"][:12], "Unknown", 0.0, "#64748b")]
         while len(items) < span:
             items.append(("Rack Pulse", "--", 0.0, "#64748b"))
         seg_w = 86.0

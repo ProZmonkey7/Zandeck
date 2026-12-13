@@ -579,7 +579,10 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
         url, err = _validate_ha_url(payload.get("base_url", ""))
         if err:
             return {"ok": False, "message": err, "refresh_options": False}
-        tok = str(payload.get("access_token") or "").strip()[:512]
+        tok = str(payload.get("access_token") or "").strip()
+        if tok.lower().startswith("bearer "):
+            tok = tok[7:].strip()
+        tok = tok[:512]
         if not tok:
             return {"ok": False, "message": "Paste a Home Assistant Long-Lived Access Token.", "refresh_options": False}
         with _STATE_LOCK:
@@ -675,15 +678,21 @@ def execute(action_id: str, params: dict, ctx: dict):
             svc_path = f"services/cover/{'open_cover' if act == 'turn_on' else ('close_cover' if act == 'turn_off' else 'toggle')}"
         elif domain == "lock":
             if act == "toggle":
-                st, _ = _ha_get(f"states/{eid}")
-                cur_state = str((st or {}).get("state") or "").lower()
+                st, gerr = _ha_get(f"states/{eid}")
+                if gerr or not isinstance(st, dict):
+                    log(f"[Smart Hub] Could not read lock state for {eid}: {gerr or 'unavailable'}")
+                    return
+                cur_state = str(st.get("state") or "").lower()
                 svc_path = "services/lock/unlock" if cur_state == "locked" else "services/lock/lock"
             else:
                 svc_path = "services/lock/unlock" if act == "turn_on" else "services/lock/lock"
         elif domain == "vacuum":
             if act == "toggle":
-                st, _ = _ha_get(f"states/{eid}")
-                cur_state = str((st or {}).get("state") or "").lower()
+                st, gerr = _ha_get(f"states/{eid}")
+                if gerr or not isinstance(st, dict):
+                    log(f"[Smart Hub] Could not read vacuum state for {eid}: {gerr or 'unavailable'}")
+                    return
+                cur_state = str(st.get("state") or "").lower()
                 svc_path = "services/vacuum/return_to_base" if cur_state == "cleaning" else "services/vacuum/start"
             else:
                 svc_path = "services/vacuum/start" if act == "turn_on" else "services/vacuum/return_to_base"
@@ -826,7 +835,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
         cur = "--" if raw_cur is None else raw_cur
         tgt = "--" if raw_tgt is None else raw_tgt
         col = "#b45309" if state == "heat" else ("#0369a1" if state == "cool" else "")
-        return {"label": f"{cur}° → {tgt}°\n{state.title()[:12]}", "color": col}
+        return {"label": f"{cur}° -> {tgt}°\n{state.title()[:12]}", "color": col}
 
     if widget_id == "live_sensor":
         unit = str(attrs.get("unit_of_measurement") or "")
@@ -838,7 +847,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
     on_col = str(params.get("on_color") or "#b45309")
     if not _HEX_RE.match(on_col):
         on_col = "#b45309"
-    is_active = state.lower() in ("on", "open", "playing", "heating", "cooling", "home", "unlocked")
+    is_active = state.lower() in ("on", "open", "playing", "heating", "cooling", "home", "unlocked", "cleaning", "returning")
     tpl = str(params.get("label_template") or "").strip()
     if tpl:
         rendered = _render_template(tpl, state, attrs, fname)

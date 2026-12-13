@@ -292,6 +292,7 @@ _ALIASES: dict = {}          # dev_id -> nickname
 _LAST_NONZERO: dict = {}     # dev_id -> (percent, ts) for sleeping/idle BT devices reporting 0
 _LAST_SCAN_TS = 0.0
 _SCAN_INFLIGHT = False
+_UNLOADED = False
 _LAST_TAP_SCAN_TS = 0.0
 _IDLE_HOLD_SEC = 1800.0      # Retain last known non-zero BT reading up to 30m when peripheral sleeps
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -552,7 +553,7 @@ def _trigger_async_scan(force: bool = False):
     global _SCAN_INFLIGHT
     now = time.time()
     with _STATE_LOCK:
-        if _SCAN_INFLIGHT:
+        if _UNLOADED or _SCAN_INFLIGHT:
             return
         if not force and _DEVICES and (now - _LAST_SCAN_TS) < 12:
             return
@@ -561,7 +562,8 @@ def _trigger_async_scan(force: bool = False):
     def _worker():
         global _SCAN_INFLIGHT
         try:
-            _scan_all_batteries(force=force)
+            if not _UNLOADED:
+                _scan_all_batteries(force=force)
         finally:
             with _STATE_LOCK:
                 _SCAN_INFLIGHT = False
@@ -603,7 +605,7 @@ def _render_battery_svg(
         fill = "#38bdf8"
 
     safe_name = _xml_escape((name or "Battery")[:11])
-    bolt = "⚡" if charging else ""
+    bolt = "+" if charging else ""
     pct_text = "Idle" if (idle and pct == 0) else f"{bolt}{pct}%"
 
     if layout == "squares":
@@ -623,23 +625,25 @@ def _render_battery_svg(
         )
     elif layout == "icon":
         bar_w = round((pct / 100.0) * 38.0, 1)
+        fill_rect = f'<rect x="15" y="23" width="{bar_w}" height="18" rx="3" fill="{fill}"/>' if bar_w > 0.5 else ""
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
             f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg}" stroke="{border_col}" stroke-width="2"/>'
             f'<rect x="12" y="20" width="44" height="24" rx="5" fill="none" stroke="{txt_col}" stroke-width="2.6"/>'
             f'<rect x="57" y="27" width="4" height="10" rx="1.5" fill="{txt_col}"/>'
-            f'<rect x="15" y="23" width="{bar_w}" height="18" rx="3" fill="{fill}"/>'
+            f'{fill_rect}'
             f'<text x="36" y="60" text-anchor="middle" fill="{sub_col}" font-family="sans-serif" font-size="9.5" font-weight="600">{safe_name}</text>'
             '</svg>'
         )
     else:
         bar_w = round((pct / 100.0) * 54.0, 1)
+        fill_rect = f'<rect x="9" y="40" width="{bar_w}" height="8" rx="4" fill="{fill}"/>' if bar_w > 0.5 else ""
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
             f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg}" stroke="{border_col}" stroke-width="2"/>'
             f'<text x="36" y="31" text-anchor="middle" fill="{txt_col}" font-family="sans-serif" font-size="20" font-weight="800">{pct_text}</text>'
             f'<rect x="9" y="40" width="54" height="8" rx="4" fill="{track_col}"/>'
-            f'<rect x="9" y="40" width="{bar_w}" height="8" rx="4" fill="{fill}"/>'
+            f'{fill_rect}'
             f'<text x="36" y="62" text-anchor="middle" fill="{sub_col}" font-family="sans-serif" font-size="9.5" font-weight="600">{safe_name}</text>'
             '</svg>'
         )
@@ -686,9 +690,22 @@ def _render_battery_strip_svg(devs: list[dict], aliases: dict, span: int, low_th
 
 # Lifecycle, dynamic options & setup commands
 def on_load(ctx: dict):
+    global _UNLOADED
+    with _STATE_LOCK:
+        _UNLOADED = False
     _ensure_data_dir(ctx)
     _load_aliases(force=True)
     _trigger_async_scan(force=True)
+
+
+def on_unload():
+    global _UNLOADED, _SCAN_INFLIGHT, _LAST_SCAN_TS
+    with _STATE_LOCK:
+        _UNLOADED = True
+        _SCAN_INFLIGHT = False
+        _LAST_SCAN_TS = 0.0
+        _DEVICES.clear()
+        _LAST_NONZERO.clear()
 
 
 def get_options(source: str) -> list:
@@ -740,7 +757,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
 
 # Actions & live widgets
 def _toggle_windows_bluetooth(mode: str, log=print):
-    ps = shutil.which("powershell")
+    ps = shutil.which("powershell") or shutil.which("pwsh")
     if not ps:
         log("[Volt Watch] PowerShell not available.")
         return
@@ -869,8 +886,8 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
         if target_id:
             off_name = aliases.get(target_id, target_id.replace("bt_", "").replace("_", " ").title())[:12]
             if bool(params.get("only_when_low", False)):
-                blank_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" fill="#0b0a0e"/></svg>'
-                return {"label": "", "image": "data:image/svg+xml;utf8," + urllib.parse.quote(blank_svg, safe=""), "color": "#0b0a0e"}
+                blank_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"></svg>'
+                return {"label": "", "image": "data:image/svg+xml;utf8," + urllib.parse.quote(blank_svg, safe=""), "color": ""}
             return {"label": f"Offline\n{off_name}", "color": "#1e293b"}
         return {"label": "Scan BT\nin Setup", "color": ""}
 
@@ -878,8 +895,8 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
     if bool(params.get("only_when_low", False)) and (
         (is_idle and dev["percent"] == 0) or dev["charging"] or dev["percent"] > low_thresh
     ):
-        blank_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" fill="#0b0a0e"/></svg>'
-        return {"label": "", "image": "data:image/svg+xml;utf8," + urllib.parse.quote(blank_svg, safe=""), "color": "#0b0a0e"}
+        blank_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"></svg>'
+        return {"label": "", "image": "data:image/svg+xml;utf8," + urllib.parse.quote(blank_svg, safe=""), "color": ""}
 
     dname = aliases.get(dev["id"], dev["name"])
     layout = str(params.get("layout") or "squares")

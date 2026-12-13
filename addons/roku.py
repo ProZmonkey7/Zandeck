@@ -1226,7 +1226,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
             mp = _query_media_player(ip)
             st = mp.get("state", "close")
             if st in ("play", "pause") and mp.get("duration_ms", 0) > 0:
-                sym = "⏸" if st == "play" else "▶"
+                sym = "||" if st == "play" else ">"
                 pos = _format_ms(mp["position_ms"])
                 return {"label": f"{sym} {pos}\n{app_name[:12]}", "image": icon_uri}
         return {"label": f"{app_name[:13]}\n{dev['name'][:11]}", "image": icon_uri}
@@ -1245,10 +1245,10 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
                     app_name = p["label"].split(" (")[0]
                     break
         active = _query_active_app(ip)
-        icon_uri = _fetch_app_icon_uri(ip, target_id)
+        icon_uri = _fetch_app_icon_uri(ip, target_id, allow_block=False)
         is_active = bool(active and active.get("id") == target_id)
         if is_active:
-            return {"label": f"● {app_name[:11]}", "image": icon_uri, "color": "#662d91"}
+            return {"label": f"• {app_name[:11]}", "image": icon_uri, "color": "#662d91"}
         return {"label": app_name[:12], "image": icon_uri, "color": ""}
 
     if widget_id == "power_status":

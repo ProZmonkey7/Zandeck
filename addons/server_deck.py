@@ -431,6 +431,7 @@ _LOADED_DIR = ""
 _PANELS: dict = {}          # panel_id -> {id, name, base_url, username, password, verify_tls, is_ads, instances:[...]}
 _SESSIONS: dict = {}        # (panel_id, instance_id_or_root) -> {"sid": str, "ts": float}
 _GUARD_ARMED: dict = {}     # guard_key -> expires_ts
+_GUARD_TIMERS: dict = {}    # guard_key -> threading.Timer
 _OVERVIEW_CACHE: dict = {}  # panel_id -> {"running": int, "total": int, "ok": bool, "ts": float}
 _OVERVIEW_INFLIGHT: set = set()
 _OVERVIEW_TTL = 45.0
@@ -758,10 +759,17 @@ def on_load(ctx: dict):
 
 def on_unload():
     with _STATE_LOCK:
+        timers = list(_GUARD_TIMERS.values())
+        _GUARD_TIMERS.clear()
         _SESSIONS.clear()
         _GUARD_ARMED.clear()
         _OVERVIEW_CACHE.clear()
         _OVERVIEW_INFLIGHT.clear()
+    for t in timers:
+        try:
+            t.cancel()
+        except Exception:
+            pass
 
 
 def get_options(source: str) -> list:
@@ -872,6 +880,12 @@ def _check_safety_guard(guard_key: str, op: str, ctx: dict, label_name: str) -> 
         exp = _GUARD_ARMED.get(guard_key, 0.0)
         if now <= exp:
             _GUARD_ARMED.pop(guard_key, None)
+            old_t = _GUARD_TIMERS.pop(guard_key, None)
+            if old_t is not None:
+                try:
+                    old_t.cancel()
+                except Exception:
+                    pass
             if sid and callable(set_lbl):
                 set_lbl(sid, f"{op.title()}...\n{label_name[:12]}")
             return True
@@ -886,12 +900,23 @@ def _check_safety_guard(guard_key: str, op: str, ctx: dict, label_name: str) -> 
                 if _GUARD_ARMED.get(k) != expected:
                     return
                 _GUARD_ARMED.pop(k, None)
+                _GUARD_TIMERS.pop(k, None)
             try:
                 fn(s_id, f"{action.title()}\n{lname[:12]}")
             except Exception:
                 pass
 
-        threading.Timer(5.1, _clear_arm).start()
+        tmr = threading.Timer(5.1, _clear_arm)
+        tmr.daemon = True
+        with _STATE_LOCK:
+            old_t = _GUARD_TIMERS.pop(guard_key, None)
+            _GUARD_TIMERS[guard_key] = tmr
+        if old_t is not None:
+            try:
+                old_t.cancel()
+            except Exception:
+                pass
+        tmr.start()
     return False
 
 
@@ -996,12 +1021,26 @@ def execute(action_id: str, params: dict, ctx: dict):
         return
 
 
+def _safe_int(val, default: int = 0) -> int:
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
 def _extract_metric(metrics: dict, *keys) -> tuple[float, float, str]:
     for k in keys:
         m = metrics.get(k)
         if isinstance(m, dict):
-            raw = float(m.get("RawValue") or 0)
-            mx = float(m.get("MaxValue") or 0)
+            raw = _safe_float(m.get("RawValue"), 0.0)
+            mx = _safe_float(m.get("MaxValue"), 0.0)
             units = str(m.get("Units") or "")
             return raw, mx, units
     return 0.0, 0.0, ""
@@ -1077,7 +1116,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
         st, err = _amp_call(panel, "Core/GetStatus", {}, instance_id="")
         if err or not isinstance(st, dict):
             return {"label": f"AMP Offline\n{panel['name'][:11]}", "color": "#7f1d1d"}
-        s_name, s_col = _AMP_STATES.get(int(st.get("State") or 0), ("Online", "#166534"))
+        s_name, s_col = _AMP_STATES.get(_safe_int(st.get("State"), 0), ("Online", "#166534"))
         return {"label": f"{s_name}\n{panel['name'][:12]}", "color": s_col}
 
     panel, inst = _resolve_instance(str(params.get("instance_key") or ""))
@@ -1091,7 +1130,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
         if (err or not isinstance(st, dict)) and widget_id != "server_strip":
             return {"label": f"Offline\n{inst['name'][:12]}", "color": "#7f1d1d"}
 
-    state_code = int(st.get("State") or 0) if isinstance(st, dict) else 0
+    state_code = _safe_int(st.get("State"), 0) if isinstance(st, dict) else 0
     state_label, state_color = _AMP_STATES.get(state_code, ("Offline" if err else "Unknown", "#ef4444" if err else "#475569"))
     if err == "unconfigured":
         state_label, state_color = "Setup", "#64748b"
@@ -1194,7 +1233,7 @@ def on_widget_press(widget_id: str, params: dict, ctx: dict):
         return
     iid = "" if not panel.get("is_ads", True) else inst["id"]
     st, err = _amp_call(panel, "Core/GetStatus", {}, instance_id=iid)
-    is_running = bool(not err and isinstance(st, dict) and int(st.get("State") or 0) == 20)
+    is_running = bool(not err and isinstance(st, dict) and _safe_int(st.get("State"), 0) == 20)
     if is_running and behavior == "toggle_guarded":
         execute("power_control", {"instance_key": ikey, "operation": "stop", "safety_guard": True}, ctx)
     elif not is_running:

@@ -813,7 +813,7 @@ def _build_windows_media_script() -> str:
         "if ([string]::IsNullOrWhiteSpace($p)) { exit 0 }; "
         "Add-Type -AssemblyName presentationCore; "
         "$m = New-Object System.Windows.Media.MediaPlayer; "
-        "$m.Open([Uri]$p); "
+        "$m.Open([System.Uri]::new($p)); "
         "$m.Volume = $v; "
         "$m.Play(); "
         "$wait = 0; "
@@ -1001,6 +1001,15 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
 
     if command_id == "preview_sound":
         sid = str(payload.get("sound_id") or "airhorn")
+        with _STATE_LOCK:
+            is_muted = _MUTED
+            m_vol = _MASTER_VOL
+        if is_muted or m_vol <= 0:
+            return {
+                "ok": False,
+                "message": "Soundboard is muted or master volume is 0% — unmute/raise volume to preview.",
+                "refresh_options": False,
+            }
         execute("play_sfx", {"sound_id": sid, "volume": 90, "play_mode": "cut"}, ctx)
         return {"ok": True, "message": f"Playing preview: {sid}", "refresh_options": False}
 
@@ -1123,7 +1132,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
     if muted:
         return {"label": "SFX Muted\nTap Unmute", "color": "#7f1d1d"}
     if active and last and last not in ("Ready", "Silenced"):
-        return {"label": f"▶ {last[:11]}\nVol {vol}%", "color": "#be185d"}
+        return {"label": f"> {last[:11]}\nVol {vol}%", "color": "#be185d"}
     return {"label": f"SFX {vol}%\n{last[:12]}", "color": ""}
 
 

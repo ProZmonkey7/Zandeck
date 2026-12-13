@@ -407,10 +407,11 @@ _PIHOLE_SIDS: dict = {}      # pihole_id -> {"sid": str, "ts": float}
 _PIHOLE_VERS: dict = {}      # pihole_id -> int (5 or 6)
 _TEMP_HISTORY: dict = {}     # host_id -> deque of temps
 _GUARD_ARMED: dict = {}
+_GUARD_TIMERS: dict = {}
 
 _SAFE_ID_RE = re.compile(r"^[a-z0-9_]{1,48}$")
 _SAFE_SSH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
-_SAFE_UNIT_RE = re.compile(r"^[A-Za-z0-9@._-]{1,64}$")
+_SAFE_UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._-]{0,63}$")
 _TEMP_NUM_RE = re.compile(r"(-?\d+(?:\.\d+)?)")
 
 
@@ -630,11 +631,11 @@ def _render_sparkline_svg(host_name: str, temps: list[float], alert: bool, theme
         y = 50.0 - ((val - lo) / span) * 18.0
         pts.append(f"{x:.1f},{y:.1f}")
     poly = " ".join(pts) if len(pts) > 1 else "9,42 63,42"
-    warn = "⚡" if alert else ""
+    warn = "!" if alert else ""
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">'
         f'<rect x="2" y="2" width="68" height="68" rx="12" fill="{bg}" stroke="{border}" stroke-width="2"/>'
-        f'<text x="36" y="24" text-anchor="middle" fill="{txt}" font-family="sans-serif" font-size="16" font-weight="800">{warn}{int(round(cur))}°C</text>'
+        f'<text x="36" y="24" text-anchor="middle" fill="{txt}" font-family="sans-serif" font-size="16" font-weight="800">{warn}{int(round(cur))}C</text>'
         f'<polyline points="{poly}" fill="none" stroke="{line_col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
         f'<text x="36" y="63" text-anchor="middle" fill="{sub}" font-family="sans-serif" font-size="9" font-weight="600">{_xml_escape(host_name[:11])}</text>'
         '</svg>'
@@ -736,7 +737,7 @@ def _pihole_get_summary(ph: dict) -> tuple[dict | None, str]:
                     _PIHOLE_VERS[ph["id"]] = 6
                 return {
                     "api_ver": 6,
-                    "enabled": str(bd.get("blocking", "enabled")).lower() == "enabled",
+                    "enabled": str(bd.get("blocking", "enabled")).lower() in ("enabled", "true"),
                     "timer": float(bd.get("timer") or 0),
                     "total": int(q.get("total") or 0),
                     "blocked": int(q.get("blocked") or 0),
@@ -809,9 +810,15 @@ def _pihole_set_blocking(ph: dict, enable: bool, timer_sec: int = 0) -> tuple[bo
             params["auth"] = ph["password"]
         r = requests.get(f"{ph['url']}/admin/api.php", params=params, timeout=4.0)
         if r.status_code == 200:
-            with _STATE_LOCK:
-                _PIHOLE_VERS[ph["id"]] = 5
-            return True, "Enabled" if enable else "Disabled"
+            try:
+                body = r.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict) and "status" in body:
+                with _STATE_LOCK:
+                    _PIHOLE_VERS[ph["id"]] = 5
+                return True, "Enabled" if enable else "Disabled"
+            return False, "Pi-hole v5 auth failed — check API token."
     except Exception as exc:
         return False, str(exc)[:110]
     return False, "Pi-hole toggle failed."
@@ -825,10 +832,17 @@ def on_load(ctx: dict):
 
 def on_unload():
     with _STATE_LOCK:
+        timers = list(_GUARD_TIMERS.values())
+        _GUARD_TIMERS.clear()
         _PIHOLE_SIDS.clear()
         _PIHOLE_VERS.clear()
         _TEMP_HISTORY.clear()
         _GUARD_ARMED.clear()
+    for t in timers:
+        try:
+            t.cancel()
+        except Exception:
+            pass
 
 
 def get_options(source: str) -> list:
@@ -1009,15 +1023,31 @@ def execute(action_id: str, params: dict, ctx: dict):
                                 if _GUARD_ARMED.get(k) != expected:
                                     return
                                 _GUARD_ARMED.pop(k, None)
+                                _GUARD_TIMERS.pop(k, None)
                             try:
                                 fn(s_id, f"Reboot\n{hname[:12]}")
                             except Exception:
                                 pass
 
-                        threading.Timer(5.1, _clear_arm).start()
+                        old_t = _GUARD_TIMERS.pop(gkey, None)
+                        if old_t is not None:
+                            try:
+                                old_t.cancel()
+                            except Exception:
+                                pass
+                        tmr = threading.Timer(5.1, _clear_arm)
+                        tmr.daemon = True
+                        _GUARD_TIMERS[gkey] = tmr
+                        tmr.start()
                     log(f"[Berry Ops] Reboot armed for {host['name']} — press again within 5s.")
                     return
                 _GUARD_ARMED.pop(gkey, None)
+                old_t = _GUARD_TIMERS.pop(gkey, None)
+                if old_t is not None:
+                    try:
+                        old_t.cancel()
+                    except Exception:
+                        pass
         ssh_bin = shutil.which("ssh")
         if not ssh_bin:
             log("[Berry Ops] System 'ssh' command not found on PATH.")
@@ -1074,7 +1104,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
             if res and not err:
                 tc = res["temp_c"]
                 tcol = "#ef4444" if tc >= 78 else ("#f59e0b" if tc >= 65 else accent)
-                items.append((f"{host['name'][:10]} Temp", f"{int(round(tc))}°C", min(100.0, tc), tcol))
+                items.append((f"{host['name'][:10]} Temp", f"{int(round(tc))}C", min(100.0, tc), tcol))
                 items.append(("Pi RAM", f"{int(res['ram_pct'])}%", res["ram_pct"], "#a855f7"))
                 items.append(("Pi Disk", f"{int(res['disk_pct'])}%", res["disk_pct"], "#38bdf8"))
             else:

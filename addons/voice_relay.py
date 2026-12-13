@@ -538,12 +538,14 @@ def _speak_text(text: str):
     threading.Thread(target=_watch, args=(proc, my_gen), daemon=True).start()
 
 
-def _list_ha_agents(base: str, headers: dict) -> list[str]:
-    """Return all non-default conversation.* agent IDs in Home Assistant, primary first."""
+def _list_ha_agents(base: str, headers: dict) -> tuple[list[str], bool]:
+    """Return (sorted list of custom conversation.* agent IDs, request_ok)."""
     cands = []
+    ok = False
     try:
         r = requests.get(f"{base}/api/states", headers=headers, timeout=6.0)
         if r.status_code == 200:
+            ok = True
             states = r.json()
             if isinstance(states, list):
                 for st in states:
@@ -555,7 +557,7 @@ def _list_ha_agents(base: str, headers: dict) -> list[str]:
         pass
     preferred_kw = ("gemini", "google", "openai", "gpt", "claude", "ollama", "llama", "ai", "llm")
     cands.sort(key=lambda item: (0 if any(k in f"{item[0].lower()} {item[1]}" for k in preferred_kw) else 1, len(item[0]), item[0]))
-    return [eid for eid, _ in cands]
+    return [eid for eid, _ in cands], ok
 
 
 def _discover_ha_agent_id(base: str, headers: dict) -> str:
@@ -563,10 +565,11 @@ def _discover_ha_agent_id(base: str, headers: dict) -> str:
     with _STATE_LOCK:
         if base in _AGENT_CACHE:
             return _AGENT_CACHE[base]
-    agents = _list_ha_agents(base, headers)
+    agents, ok = _list_ha_agents(base, headers)
     found = agents[0] if agents else ""
-    with _STATE_LOCK:
-        _AGENT_CACHE[base] = found
+    if ok:
+        with _STATE_LOCK:
+            _AGENT_CACHE[base] = found
     return found
 
 
@@ -604,7 +607,10 @@ def _send_to_profile(profile: dict, query: str, is_broadcast: bool = False) -> t
                 except Exception:
                     pass
                 return False, f"HA Assist HTTP {r.status_code}{detail}"
-            d = r.json() if r.content else {}
+            try:
+                d = r.json() if r.content else {}
+            except ValueError:
+                return False, "HA Assist returned non-JSON response."
             resp_obj = d.get("service_response") if isinstance(d, dict) and isinstance(d.get("service_response"), dict) else d
             speech = (((resp_obj.get("response") or {}).get("speech") or {}).get("plain") or {}).get("speech") if isinstance(resp_obj, dict) else None
             return True, str(speech or "Done.")[:260]
@@ -617,8 +623,11 @@ def _send_to_profile(profile: dict, query: str, is_broadcast: bool = False) -> t
             r = requests.post(ep, json=body, timeout=8.0)
             if r.status_code >= 400:
                 return False, f"Assistant Relay HTTP {r.status_code}"
-            d = r.json() if r.content else {}
-            reply = d.get("response") or ("Broadcast sent." if is_broadcast else "Done.")
+            try:
+                d = r.json() if r.content else {}
+            except ValueError:
+                d = {}
+            reply = (d.get("response") if isinstance(d, dict) else None) or ("Broadcast sent." if is_broadcast else "Done.")
             return True, str(reply)[:260]
 
         # Generic JSON webhook
@@ -712,12 +721,14 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
         if command_id == "test_profile":
             ok, reply = _send_to_profile(rec, "Hello")
             base_origin = f"{urllib.parse.urlparse(url).scheme}://{urllib.parse.urlparse(url).netloc}"
-            used_agent = rec.get("agent_id") or _AGENT_CACHE.get(base_origin, "")
+            with _STATE_LOCK:
+                cached_agent = _AGENT_CACHE.get(base_origin, "")
+            used_agent = rec.get("agent_id") or cached_agent
             agent_note = f" [{used_agent}]" if used_agent else " [default local agent]"
             avail_note = ""
             if backend == "ha_assist":
                 hdrs = {"Authorization": f"Bearer {final_tok}"} if final_tok else {}
-                avail = _list_ha_agents(base_origin, hdrs)
+                avail, _ = _list_ha_agents(base_origin, hdrs)
                 if len(avail) > 1:
                     avail_note = f" | Available: {', '.join(avail)}"
             return {"ok": ok, "message": f"Saved '{name}'{agent_note}. Response: {reply}{avail_note}", "refresh_options": True}
@@ -821,7 +832,7 @@ def poll_widget(widget_id: str, params: dict, ctx: dict):
     with _STATE_LOCK:
         reply = _LAST_REPLY
     if speaking:
-        return {"label": "🔊 Speaking\nTap to Mute", "color": "#1d4ed8"}
+        return {"label": "Speaking\nTap to Mute", "color": "#1d4ed8"}
     return {"label": f"Assistant\n{reply[:12]}", "color": ""}
 
 
