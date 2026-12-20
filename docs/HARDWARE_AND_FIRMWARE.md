@@ -11,7 +11,7 @@ Defined in [`firmware/platformio.ini`](../firmware/platformio.ini) and `BOARD_DE
 | Board | PlatformIO Env(s) | SPI Architecture | Status | Notes |
 | --- | --- | --- | --- | --- |
 | **RP2040-Zero** | `rp2040-zero` | Dedicated SPI0 (LCD) + SPI1 (Touch) | Hardware-tested | Flashes via UF2 bootloader (`earlephilhower` core), zero Zadig drivers needed. |
-| **ESP32-WROOM-32** | `esp32-wroom` | Dedicated VSPI (LCD) + HSPI (Touch) | Hardware-tested | No Y-wires required — separate SPI buses for display and touch. |
+| **ESP32-WROOM-32** | `esp32-wroom` | Dedicated VSPI (LCD) + HSPI (Touch) | Hardware-tested | No Y-wires required - separate SPI buses for display and touch. |
 | **ESP32-S3** | `esp32-s3` (USB-CDC), `esp32-s3-uart` | Shared FSPI (SPI2) | Experimental (builds cleanly) | Default PlatformIO environment. Use `-uart` if connecting via the UART/CH340 port instead of native USB. |
 | **ESP32-S2** | `esp32-s2` (USB-CDC), `esp32-s2-uart` | Shared FSPI (SPI2) | Experimental (builds cleanly) | Same pinout as ESP32-S3. |
 
@@ -41,7 +41,7 @@ Defined in [`firmware/platformio.ini`](../firmware/platformio.ini) and `BOARD_DE
 | `T_DO` | `GPIO 13` | Touch MISO |
 | `T_IRQ` | *Not Needed* | Touch is polled at 60 Hz |
 
-### ESP32-WROOM-32 (Dual SPI — No Y-Wires)
+### ESP32-WROOM-32 (Dual SPI - No Y-Wires)
 
 | Display Pin | GPIO | Notes |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Defined in [`firmware/platformio.ini`](../firmware/platformio.ini) and `BOARD_DE
 | `T_DO` | `GPIO 33 (D33)` | HSPI Touch MISO |
 | `T_IRQ` | *Not Needed* | Polled at 60 Hz |
 
-### RP2040-Zero (Dual SPI — No Y-Wires)
+### RP2040-Zero (Dual SPI - No Y-Wires)
 
 | Display Pin | GPIO | Notes |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ Host (`esp32_bridge.py`) and pad (`firmware/src/main.cpp`) exchange newline-deli
 | `"theme"` | `bg`, `p` (panel), `s` (surface), `a` (accent), `tx` (text), `m` (muted), `b` (border), `br` (brightness 0–100), `op` (button opacity 0–100) | Applies the active Studio theme palette, PWM backlight brightness, and glass opacity. |
 | `"bg"` | `y` (top row px), `op` (opacity), `d` (base64 JPEG), or `clear: 1` | Streams the 480×320 deck wallpaper in `40px` horizontal JPEG strips (≤ 5.8 KB each), or clears wallpaper mode. |
 | `"img"` | `i` (slot 1–15), `h` (10-char hash), `cov` (0/1), `sz` (px), `d` (base64 JPEG) | Uploads a pre-rendered icon, cover artwork, or glass-composited `86×94` tile JPEG into the device LRU cache. |
-| `"slot"` | `i` (1–15), `a` (0/1 active), `l` (label), `c` (hex color), `w` (0/1 widget), `cov` (0/1 cover), `sr` (`0` single, `1` strip left, `2` strip mid, `3` strip right), `h` (image hash) | Draws or clears a key tile. When `sr > 0`, `pad_ui.h` squares interior edges and bridges the `8px` horizontal gap seamlessly. |
+| `"slot"` | `i` (1–15), `a` (0/1 active), `l` (label), `c` (hex color), `w` (0/1 widget), `cov` (0/1 cover), `sr` (`0` single, `1` strip left, `2` strip mid, `3` strip right), `h` (image hash) | Draws or clears a key tile. When `sr > 0`, `pad_ui.h` squares interior edges and bridges the `8px` horizontal gap. |
 
 ### Pad → Host Packets
 - **Handshake / hello:** Pad announces firmware version, board name, and image cache capacity on connect so `esp32_bridge.py` knows whether to use device-side hash caching.

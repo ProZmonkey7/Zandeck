@@ -2,12 +2,12 @@
 Zandeck Add-On: Remote for Roku Pro
 Drop this file into your Zandeck `addons/` folder and click "Reload Folder".
 
-Zero extra pip packages required — uses Python's standard library (SSDP UDP + XML)
+Uses only stdlib/bundled packages - uses Python's standard library (SSDP UDP + XML)
 and `requests` already included with Zandeck.
 
 Tip: On each Roku device, ensure Settings -> System -> Advanced system settings ->
 Control by mobile apps is set to "Enabled" (or "Permissive").
-Everything stays 100% on your home network — no account, no cloud.
+Everything stays 100% on your home network - no account, no cloud.
 """
 
 import base64
@@ -795,7 +795,7 @@ def _format_ms(ms: int) -> str:
     return f"{hrs}:{mins:02d}:{secs:02d}" if hrs > 0 else f"{mins}:{secs:02d}"
 
 
-# SSDP LAN AUTO-DISCOVERY (STDLIB UDP MULTICAST - ZERO PIP NEEDED)
+# SSDP LAN auto-discovery (UDP multicast)
 def _discover_roku_devices(timeout_sec: float = 2.4) -> list:
     msg = (
         "M-SEARCH * HTTP/1.1\r\n"
@@ -890,7 +890,7 @@ def get_options(source: str) -> list:
             if not _DEVICES:
                 _load_devices()
             if not _DEVICES:
-                return [{"value": "", "label": "No Rokus saved — click Search & Auto-Add below"}]
+                return [{"value": "", "label": "No Rokus saved - click Search & Auto-Add below"}]
             return [
                 {
                     "value": d["id"],
@@ -1010,7 +1010,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
         rec = _upsert_roku(ip, str(payload.get("name") or ""))
         return {
             "ok": True,
-            "message": f"Saved {rec['name']} ({ip}) — {len(rec['apps'])} app(s) detected.",
+            "message": f"Saved {rec['name']} ({ip}) - {len(rec['apps'])} app(s) detected.",
             "refresh_options": True,
         }
 

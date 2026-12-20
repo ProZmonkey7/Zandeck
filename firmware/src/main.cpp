@@ -388,7 +388,7 @@ static void runResetPinTest() {
     pinMode(pins[i], OUTPUT);
     digitalWrite(pins[i], HIGH);
   }
-  Serial.println("{\"t\":\"rsttest\",\"msg\":\"Pulsing each display pin LOW for 250ms — note which GP makes the screen flash!\"}");
+  Serial.println("{\"t\":\"rsttest\",\"msg\":\"Pulsing each display pin LOW for 250ms - note which GP makes the screen flash!\"}");
   Serial.flush();
   delay(800);
   for (int i = 0; i < 5; i++) {
@@ -414,7 +414,7 @@ static void runFullPinoutScan(int fixedRst) {
     rem[0] = PIN_TFT_CS; rem[1] = PIN_TFT_DC; rem[2] = PIN_TFT_MOSI; rem[3] = PIN_TFT_SCK;
   }
 
-  Serial.printf("{\"t\":\"allscan\",\"rst\":%d,\"msg\":\"Testing all 24 permutations with RST=GP%d — watch for RED/GREEN/BLUE/BLACK bands!\"}\n", fixedRst, fixedRst);
+  Serial.printf("{\"t\":\"allscan\",\"rst\":%d,\"msg\":\"Testing all 24 permutations with RST=GP%d - watch for RED/GREEN/BLUE/BLACK bands!\"}\n", fixedRst, fixedRst);
   Serial.flush();
 
   int step = 0;
@@ -500,7 +500,7 @@ static void runPinoutScan() {
 #endif
   };
   const int count = (int)(sizeof(candidates) / sizeof(candidates[0]));
-  Serial.println("{\"t\":\"scan\",\"msg\":\"Starting pinout scan — watch screen for RED/GREEN/BLUE/BLACK bands!\"}");
+  Serial.println("{\"t\":\"scan\",\"msg\":\"Starting pinout scan - watch screen for RED/GREEN/BLUE/BLACK bands!\"}");
   for (int i = 0; i < count; i++) {
     const auto& c = candidates[i];
     Serial.printf(

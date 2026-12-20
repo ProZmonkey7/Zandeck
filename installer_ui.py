@@ -176,7 +176,7 @@ def _add_firewall_rule_if_requested() -> bool:
 
 
 class _ThemeSwatchButton(QPushButton):
-    """Crisp circular two-tone swatch representing one of Zandeck's 12 color styles."""
+    """Circular two-tone swatch for a Zandeck color style."""
 
     def __init__(self, theme_id: str, theme_data: dict[str, str], parent=None):
         super().__init__(parent)

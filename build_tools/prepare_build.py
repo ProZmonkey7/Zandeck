@@ -1,7 +1,7 @@
 """
 build_tools/prepare_build.py - Pre-build helper for Zandeck Windows Installer
 
-1. Generates crisp multi-resolution static/zandeck.ico and static/icon.png if missing.
+1. Generates multi-resolution static/zandeck.ico and static/icon.png if missing.
 2. With --prebuilt-firmware: compiles all 5 ESP32 firmware variants via PlatformIO and
    merges bootloader + partition table + app into single flashable 0x0 binaries inside
    firmware/prebuilt/ so Zandeck-Setup.exe can flash any board out of the box without

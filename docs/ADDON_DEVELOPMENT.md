@@ -1,6 +1,6 @@
 # Add-On Development Guide
 
-Zandeck add-ons are single Python files dropped into the `addons/` folder. Each file declares an `ADDON` manifest dictionary and implements whichever lifecycle hooks it needs — actions, live widgets, multi-key Touch Bars, setup forms, or starter example boards.
+Zandeck add-ons are single Python files dropped into the `addons/` folder. Each file declares an `ADDON` manifest dictionary and implements whichever lifecycle hooks it needs - actions, live widgets, multi-key Touch Bars, setup forms, or starter example boards.
 
 ---
 
@@ -96,7 +96,7 @@ Every field requires `"name"` (max 48 chars) and accepts `"label"` (max 64 chars
 
 ## Lifecycle Hooks & Context (`ctx`)
 
-All hooks are optional — implement only the ones your add-on uses.
+All hooks are optional - implement only the ones your add-on uses.
 
 | Function | When It Runs | Return Value |
 | --- | --- | --- |
@@ -152,8 +152,8 @@ Follow these conventions so your Touch Bar looks identical in Studio, the Web Si
    ```xml
    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 94" preserveAspectRatio="none">
    ```
-   `86×94` matches the physical pad's tile dimensions (`TILE_W × TILE_H`). `esp32_bridge.py` automatically slices the `viewBox` horizontally into `span` segments and joins them seamlessly on the pad.
-2. **Transparent background — no inner card boxes:**
+   `86×94` matches the physical pad's tile dimensions (`TILE_W × TILE_H`). `esp32_bridge.py` automatically slices the `viewBox` horizontally into `span` segments and joins them cleanly on the pad.
+2. **Transparent background - no inner card boxes:**
    Do **not** draw an opaque `<rect fill="..."/>` background, outer `rx="10"` border, or shaded header box inside the SVG. Studio (`.grid-slot`), `pad.html`, and `esp32_bridge.py` supply the rounded tile surface, theme color, glass blur/opacity, deck wallpaper, and per-button background behind your SVG.
 3. **Use `ctx["theme"]` for text and accents:**
    Read `text`, `muted`, `accent`, and `border` from `ctx.get("theme", {})` with sensible fallbacks so your bar adapts to light and dark themes automatically.

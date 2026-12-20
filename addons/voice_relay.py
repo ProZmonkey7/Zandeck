@@ -7,7 +7,7 @@ hear spoken replies through your PC speakers, and press the key again to silence
 the voice response immediately. Supports multi-profile setups, Assistant Relay
 bridges, Home Assistant Assist Conversation API, and custom webhook endpoints.
 
-Zero extra pip packages required — uses Python stdlib + `requests` + native OS TTS.
+Uses only stdlib/bundled packages - uses Python stdlib + `requests` + native OS TTS.
 """
 
 import ipaddress
@@ -681,7 +681,7 @@ def get_options(source: str) -> list:
         with _STATE_LOCK:
             profs = list(_PROFILES.values())
         if not profs:
-            return [{"value": "", "label": "No assistant profiles saved — add one in Setup"}]
+            return [{"value": "", "label": "No assistant profiles saved - add one in Setup"}]
         return [{"value": p["id"], "label": f"{p['name']} ({p['backend']})"} for p in profs]
     return []
 

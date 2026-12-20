@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Zandeck — Macro Pad Studio</title>
+    <title>Zandeck - Macro Pad Studio</title>
     <link rel="icon" href="/static/icon.png" type="image/png">
     <style>
         :root {
@@ -664,37 +664,143 @@
         </button>
 
         <nav class="top-nav-tabs" aria-label="Primary navigation">
+            <button type="button" class="nav-tab" data-page="Devices" onclick="switchNavPage('Devices')">Devices</button>
             <button type="button" class="nav-tab active" data-page="Editor" onclick="switchNavPage('Editor')">Deck</button>
             <button type="button" class="nav-tab" data-page="Profiles" onclick="switchNavPage('Profiles')">Layouts</button>
             <button type="button" class="nav-tab" data-page="Icon Studio" onclick="switchNavPage('Icon Studio')">Icon Studio</button>
             <button type="button" class="nav-tab" data-page="Add-Ons" onclick="switchNavPage('Add-Ons')">Add-Ons</button>
             <button type="button" class="nav-tab" data-page="Discord" onclick="switchNavPage('Discord')">Discord <span class="nav-live-dot" id="nav-discord-dot"></span></button>
-            <button type="button" class="nav-tab" data-page="Serial Console" onclick="switchNavPage('Serial Console')">Console</button>
-            <button type="button" class="nav-tab" data-page="Firmware Flasher" onclick="switchNavPage('Firmware Flasher')">Flasher</button>
             <button type="button" class="nav-tab" data-page="Hardware Settings" onclick="switchNavPage('Hardware Settings')">Settings</button>
         </nav>
 
-        <button type="button" class="usb-header-btn" id="header-usb-btn" onclick="switchNavPage('Hardware Settings')">
-            <span id="header-usb-label">Connect USB</span>
+        <button type="button" class="usb-header-btn" id="header-usb-btn" onclick="switchNavPage('Devices')">
+            <span id="header-usb-label">No Device</span>
         </button>
     </header>
 
     <!-- MOBILE BOTTOM BAR -->
     <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+        <button type="button" class="mobile-nav-btn" data-page="Devices" onclick="switchNavPage('Devices')"><span>🖥️</span><span>Devices</span></button>
         <button type="button" class="mobile-nav-btn active" data-page="Editor" onclick="switchNavPage('Editor')"><span>🎛️</span><span>Deck</span></button>
         <button type="button" class="mobile-nav-btn" data-page="Profiles" onclick="switchNavPage('Profiles')"><span>🗂️</span><span>Layouts</span></button>
-        <button type="button" class="mobile-nav-btn" data-page="Icon Studio" onclick="switchNavPage('Icon Studio')"><span>✨</span><span>Icons</span></button>
-        <button type="button" class="mobile-nav-btn" data-page="Discord" onclick="switchNavPage('Discord')"><span>💬</span><span>Discord</span></button>
+        <button type="button" class="mobile-nav-btn" data-page="Add-Ons" onclick="switchNavPage('Add-Ons')"><span>🧩</span><span>Add-Ons</span></button>
         <button type="button" class="mobile-nav-btn" data-page="Hardware Settings" onclick="switchNavPage('Hardware Settings')"><span>⚙️</span><span>Settings</span></button>
     </nav>
 
     <div class="workspace-shell">
+        <div id="page-devices" class="app-page">
+            <div class="page-split-layout" style="max-width: 1120px;">
+                <div class="page-header-row" style="align-items:center;">
+                    <div>
+                        <h1>Devices</h1>
+                        <p class="page-subtitle">Manage your connected Zandeck macropads, switch active hardware, and keep firmware up to date.</p>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-accent" onclick="refreshDevicesList()">↻ Refresh</button>
+                        <button type="button" class="btn-primary" onclick="openAddDeviceModal()">+ Add Device</button>
+                    </div>
+                </div>
+
+                <div id="devices-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:16px;"></div>
+
+                <div id="add-device-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:2000; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeAddDeviceModal()">
+                    <div class="settings-box" style="width:100%; max-width:420px; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                            <h3 style="margin:0; font-size:16px;">Add a Zandeck Device</h3>
+                            <button type="button" class="btn-accent" style="padding:4px 9px;" onclick="closeAddDeviceModal()">✕</button>
+                        </div>
+                        <div style="margin-bottom:12px;">
+                            <label class="input-label">Device Name</label>
+                            <input type="text" id="add-dev-name" placeholder="e.g. Desk Pad, Stream Deck Left">
+                        </div>
+                        <div style="margin-bottom:16px;">
+                            <label class="input-label">Hardware Model</label>
+                            <select id="add-dev-model">
+                                <option value="rp2040-zero">RP2040-Zero · 3.5" Touchscreen</option>
+                                <option value="esp32-wroom">ESP32-WROOM-32 · 3.5" Touchscreen</option>
+                                <option value="esp32-s3">ESP32-S3 · 3.5" Touchscreen</option>
+                                <option value="esp32-s2">ESP32-S2 · 3.5" Touchscreen</option>
+                                <option value="guition-43">Guition 4.3" IPS · All-in-One ESP32-S3</option>
+                                <option value="esp32-cyd-28">ESP32 2.8" CYD · All-in-One</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; justify-content:flex-end; gap:8px;">
+                            <button type="button" class="btn-accent" onclick="closeAddDeviceModal()">Cancel</button>
+                            <button type="button" class="btn-primary" onclick="submitAddDevice()">Add Device</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="device-settings-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:2000; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeDeviceSettingsModal()">
+                    <div class="settings-box" style="width:100%; max-width:460px; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                            <div>
+                                <h3 id="dev-set-title" style="margin:0; font-size:16px;">Device Settings</h3>
+                                <p id="dev-set-sub" style="margin:2px 0 0 0; font-size:12px; color:var(--muted);"></p>
+                            </div>
+                            <button type="button" class="btn-accent" style="padding:4px 9px;" onclick="closeDeviceSettingsModal()">✕</button>
+                        </div>
+                        <input type="hidden" id="dev-set-id">
+                        <div style="margin-bottom:12px;">
+                            <label class="input-label">Device Name</label>
+                            <input type="text" id="dev-set-name" placeholder="Zandeck Pad">
+                        </div>
+                        <div style="margin-bottom:14px;">
+                            <label class="input-label">Hardware Model</label>
+                            <select id="dev-set-model">
+                                <option value="rp2040-zero">RP2040-Zero · 3.5" Touchscreen</option>
+                                <option value="esp32-wroom">ESP32-WROOM-32 · 3.5" Touchscreen</option>
+                                <option value="esp32-s3">ESP32-S3 · 3.5" Touchscreen</option>
+                                <option value="esp32-s2">ESP32-S2 · 3.5" Touchscreen</option>
+                                <option value="guition-43">Guition 4.3" IPS · All-in-One ESP32-S3</option>
+                                <option value="esp32-cyd-28">ESP32 2.8" CYD · All-in-One</option>
+                            </select>
+                        </div>
+                        <div style="padding:12px 0; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                            <div>
+                                <div style="font-weight:600; font-size:13px;">Screen Brightness</div>
+                                <div style="font-size:11px; color:var(--muted);">Adjusts display backlight level.</div>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <input type="range" id="dev-set-brightness" min="20" max="100" value="100" oninput="document.getElementById('dev-set-brightness-val').textContent=this.value+'%'">
+                                <span id="dev-set-brightness-val" style="font-family:monospace; font-size:12px; width:36px;">100%</span>
+                            </div>
+                        </div>
+                        <div style="padding:12px 0; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                            <div>
+                                <div style="font-weight:600; font-size:13px;">Screen Orientation</div>
+                                <div style="font-size:11px; color:var(--muted);">Flip display 180&deg; for left or right cable routing.</div>
+                            </div>
+                            <select id="dev-set-rotation" style="width:170px;">
+                                <option value="1">Standard Landscape</option>
+                                <option value="3">Flipped 180&deg;</option>
+                            </select>
+                        </div>
+                        <div style="padding:12px 0; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center;">
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <button type="button" class="btn-accent" onclick="calibrateSelectedModalDevice()">Calibrate Touch</button>
+                                <button type="button" class="btn-accent" id="dev-set-conn-btn" onclick="toggleSelectedModalDeviceConn()">Connect</button>
+                            </div>
+                            <button type="button" class="btn-accent" id="dev-set-delete-btn" style="color:#f87171; border-color:rgba(248,113,113,0.35);" onclick="deleteSelectedModalDevice()">Remove</button>
+                        </div>
+                        <div style="display:flex; justify-content:flex-end; gap:8px; padding-top:12px; border-top:1px solid var(--border);">
+                            <button type="button" class="btn-accent" onclick="closeDeviceSettingsModal()">Cancel</button>
+                            <button type="button" class="btn-primary" onclick="saveDeviceSettingsModal()">Save Changes</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- PAGE 1: DECK WORKBENCH                     -->
         <div id="page-editor" class="app-page active">
             <!-- Left/Center Workbench Column -->
             <div class="bench-column">
                 <!-- Flush Profile Tabs + Studio Utilities -->
                 <div class="profile-toolbar">
+                    <div id="deck-device-switcher-wrap" style="display:none; align-items:center; gap:6px; padding-right:8px; border-right:1px solid var(--border); margin-right:4px;">
+                        <select id="deck-device-select" onchange="selectActiveDevice(this.value)" style="padding:5px 10px; font-size:12px; font-weight:600; border-radius:7px; margin:0; max-width:170px;"></select>
+                    </div>
                     <div class="profile-tabs-strip" id="profile-tabs-strip"></div>
 
                     <div class="toolbar-utils">
@@ -938,7 +1044,7 @@
                                                 <label class="input-label" style="color: var(--muted); font-weight:700; margin-bottom: 8px;">State 1 (Default)</label>
                                                 <div class="input-group"><input type="text" id="toggle-1-label" placeholder="Label"></div>
                                                 <div class="input-group flex-row">
-                                                    <input type="color" id="toggle-1-color" style="width:30px;height:30px;padding:0;border:none;flex-shrink:0;" title="State 1 color — click to customize">
+                                                    <input type="color" id="toggle-1-color" style="width:30px;height:30px;padding:0;border:none;flex-shrink:0;" title="State 1 color - click to customize">
                                                     <button type="button" id="toggle-1-color-auto" class="btn-accent" style="padding:5px 8px; font-size:11px; white-space:nowrap; flex-shrink:0;" onclick="setToggleStateColor(0, '')" title="Use Theme Default (Auto)">Auto ✓</button>
                                                     <select id="toggle-1-action" style="flex:1; min-width:0;" onchange="updateToggleStateUI(1)">
                                                         <option value="hotkey">Hotkey</option>
@@ -964,7 +1070,7 @@
                                                 <label class="input-label" style="color: var(--accent); font-weight:700; margin-bottom: 8px;">State 2 (Active)</label>
                                                 <div class="input-group"><input type="text" id="toggle-2-label" placeholder="Label"></div>
                                                 <div class="input-group flex-row">
-                                                    <input type="color" id="toggle-2-color" style="width:30px;height:30px;padding:0;border:none;flex-shrink:0;" title="State 2 color — click to customize">
+                                                    <input type="color" id="toggle-2-color" style="width:30px;height:30px;padding:0;border:none;flex-shrink:0;" title="State 2 color - click to customize">
                                                     <button type="button" id="toggle-2-color-auto" class="btn-accent" style="padding:5px 8px; font-size:11px; white-space:nowrap; flex-shrink:0;" onclick="setToggleStateColor(1, '')" title="Use Theme Default (Auto)">Auto ✓</button>
                                                     <select id="toggle-2-action" style="flex:1; min-width:0;" onchange="updateToggleStateUI(2)">
                                                         <option value="hotkey">Hotkey</option>
@@ -1378,7 +1484,7 @@
                 <div class="page-header-row">
                     <div>
                         <h1>Add-Ons</h1>
-                        <p class="page-subtitle">Extend Zandeck with drop-in Python (<code style="font-family:monospace;">.py</code>) app integrations — no main app update required.</p>
+                        <p class="page-subtitle">Extend Zandeck with drop-in Python (<code style="font-family:monospace;">.py</code>) app integrations - no main app update required.</p>
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:8px;">
                         <label class="btn-primary" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
@@ -1427,28 +1533,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 <div class="page-header-row">
                     <div>
                         <h1>Settings</h1>
-                        <p class="page-subtitle">Configure USB hardware connection, color styles, key icon packs, and simulator brightness.</p>
-                    </div>
-                </div>
-
-                <div class="settings-box">
-                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px;">
-                        <div>
-                            <h3 style="margin: 0 0 4px 0; font-size: 15px;">USB Connection</h3>
-                            <p style="margin: 0; color: var(--muted); font-size: 13px;">Connects to the ESP32 macro pad over USB serial (460800 baud) for live 3.5" display sync &amp; touch.</p>
-                        </div>
-                        <div style="font-size: 12px; font-weight: 600; color: var(--muted);" id="usb-status">🔴 Not Connected</div>
-                    </div>
-                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--border); padding-top: 16px;">
-                        <div>
-                            <label class="input-label" style="font-weight: bold; color: var(--text); font-size: 13px;">Serial Port</label>
-                            <p style="margin: 0; color: var(--muted); font-size: 12px;">Zandeck auto-detects and connects to your pad automatically when plugged in.</p>
-                        </div>
-                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                            <select id="serial-port-select" style="width: 170px;"><option value="AUTO">Auto-Detect</option></select>
-                            <button class="btn-accent" id="refresh-ports-btn" title="Refresh Ports">🔄</button>
-                            <button class="btn-primary" id="connect-serial-btn">Connect</button>
-                        </div>
+                        <p class="page-subtitle">App-wide integrations, diagnostics, and installation options. Hardware settings live in <strong>Devices</strong>, and visual themes live in the <strong>Deck</strong> toolbar.</p>
                     </div>
                 </div>
 
@@ -1484,32 +1569,14 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     </div>
                 </div>
 
-                <div class="settings-box">
-                    <h3 style="margin: 0 0 4px 0; font-size: 15px;">App Appearance</h3>
-                    <p style="margin: 0; color: var(--muted); font-size: 13px;">12 curated color styles &amp; 6 vector icon sets synced across Studio and Pad Simulator.</p>
-
-                    <div style="border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px;">
-                        <div class="section-heading">Color Styles (12)</div>
-                        <div class="theme-gallery" id="settings-theme-gallery"></div>
+                <div class="settings-box" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+                    <div>
+                        <h3 style="margin:0 0 4px 0; font-size:15px;">Advanced Diagnostics</h3>
+                        <p style="margin:0; color:var(--muted); font-size:13px;">Developer tools for inspecting raw serial traffic or manually flashing custom firmware files.</p>
                     </div>
-
-                    <div style="border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px;">
-                        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
-                            <div class="section-heading" style="margin:0;">Key Icon Sets (6)</div>
-                            <button type="button" class="btn-accent" onclick="applyIconSetToCurrentProfile()">✨ Apply active set to current profile keys</button>
-                        </div>
-                        <div class="icon-set-gallery" id="settings-icon-gallery"></div>
-                    </div>
-
-                    <div style="border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-                        <div>
-                            <div style="font-weight:bold; font-size:13px;">Simulator Backlight Brightness</div>
-                            <div style="font-size:12px; color:var(--muted);">Adjusts the 3.5&quot; pad simulator brightness.</div>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <input type="range" id="brightness-slider" min="35" max="100" value="100" oninput="setBrightness(this.value)">
-                            <span id="brightness-val" style="font-family:monospace; font-size:12px; width:38px;">100%</span>
-                        </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-accent" onclick="switchNavPage('Firmware Flasher')">Firmware Manager</button>
+                        <button type="button" class="btn-accent" onclick="switchNavPage('Serial Console')">Serial Console</button>
                     </div>
                 </div>
 
@@ -1549,179 +1616,179 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                         <h4 class="section-heading" style="margin-bottom: 10px; flex-shrink: 0;">Quick Commands</h4>
                         <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px;">Core Control</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PING')">📞 <strong>PING</strong> — Test USB connection</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('STATUS')">📊 <strong>STATUS</strong> — Board, RAM, driver &amp; uptime</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('CALIBRATE')">🎛️ <strong>CALIBRATE</strong> — 4-corner touch calibration</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ROTATE')">🔄 <strong>ROTATE</strong> — Flip screen 180&deg;</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RESTART')">⚡ <strong>RESTART</strong> — Reboot macro pad</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('HELP')">❓ <strong>HELP</strong> — List all firmware commands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PING')">📞 <strong>PING</strong> - Test USB connection</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('STATUS')">📊 <strong>STATUS</strong> - Board, RAM, driver &amp; uptime</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('CALIBRATE')">🎛️ <strong>CALIBRATE</strong> - 4-corner touch calibration</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ROTATE')">🔄 <strong>ROTATE</strong> - Flip screen 180&deg;</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RESTART')">⚡ <strong>RESTART</strong> - Reboot macro pad</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('HELP')">❓ <strong>HELP</strong> - List all firmware commands</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Display &amp; Backlight</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('TEST')">🎨 <strong>TEST</strong> — Draw color-bar test screen</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('REINIT')">🔁 <strong>REINIT</strong> — Re-init display &amp; restore UI</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PINS')">📌 <strong>PINS</strong> — Print active TFT &amp; touch GPIOs</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL ON')">☀️ <strong>BL ON</strong> — Backlight 100%</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL 50')">🌤️ <strong>BL 50</strong> — Backlight 50%</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL OFF')">🌙 <strong>BL OFF</strong> — Turn backlight off</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('INV')">🌓 <strong>INV</strong> — Toggle color inversion</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('TEST')">🎨 <strong>TEST</strong> - Draw color-bar test screen</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('REINIT')">🔁 <strong>REINIT</strong> - Re-init display &amp; restore UI</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PINS')">📌 <strong>PINS</strong> - Print active TFT &amp; touch GPIOs</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL ON')">☀️ <strong>BL ON</strong> - Backlight 100%</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL 50')">🌤️ <strong>BL 50</strong> - Backlight 50%</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL OFF')">🌙 <strong>BL OFF</strong> - Turn backlight off</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('INV')">🌓 <strong>INV</strong> - Toggle color inversion</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Display Drivers</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9488')">🖥️ <strong>DRV ILI9488</strong> — Switch driver to ILI9488</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ST7796')">🖥️ <strong>DRV ST7796</strong> — Switch driver to ST7796</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9486')">🖥️ <strong>DRV ILI9486</strong> — Switch driver to ILI9486</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9488')">🖥️ <strong>DRV ILI9488</strong> - Switch driver to ILI9488</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ST7796')">🖥️ <strong>DRV ST7796</strong> - Switch driver to ST7796</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9486')">🖥️ <strong>DRV ILI9486</strong> - Switch driver to ILI9486</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Hardware Diagnostics</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW')">🧪 <strong>RAW</strong> — 18-bit bit-bang RGB bands</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW16')">🧪 <strong>RAW16</strong> — 16-bit bit-bang RGB bands</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('SCAN')">🔍 <strong>SCAN</strong> — Test 6 common pinout swaps</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RSTTEST')">🔌 <strong>RSTTEST</strong> — Pulse each pin to find RESET</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ALLSCAN')">🧭 <strong>ALLSCAN</strong> — Try all 24 wire permutations</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('READID')">🪪 <strong>READID</strong> — Read LCD controller chip ID</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW')">🧪 <strong>RAW</strong> - 18-bit bit-bang RGB bands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW16')">🧪 <strong>RAW16</strong> - 16-bit bit-bang RGB bands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('SCAN')">🔍 <strong>SCAN</strong> - Test 6 common pinout swaps</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RSTTEST')">🔌 <strong>RSTTEST</strong> - Pulse each pin to find RESET</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ALLSCAN')">🧭 <strong>ALLSCAN</strong> - Try all 24 wire permutations</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('READID')">🪪 <strong>READID</strong> - Read LCD controller chip ID</div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- PAGE 6: FIRMWARE FLASHER                   -->
         <div id="page-flasher" class="app-page">
-            <div class="page-split-layout" style="max-width: 960px;">
-                <div class="page-header-row">
+            <div class="page-split-layout" style="max-width: 820px;">
+                <div class="page-header-row" style="align-items:center;">
                     <div>
-                        <h1>ESP32 Firmware Flasher</h1>
-                        <p class="page-subtitle">One-click firmware setup for ESP32-S3, ESP32-S2, and ESP32-WROOM-32 with a 3.5&quot; SPI ILI9488 (480&times;320) resistive touch display.</p>
+                        <div style="margin-bottom:6px;">
+                            <button type="button" class="btn-accent" style="padding:4px 10px; font-size:12px;" onclick="switchNavPage('Devices')">&larr; Back to Devices</button>
+                        </div>
+                        <h1>Device Firmware</h1>
+                        <p class="page-subtitle">Keep your Zandeck macropad up to date with one click.</p>
                     </div>
                 </div>
 
                 <div id="flasher-tools-banner" class="settings-box" style="display:none; border-color:var(--accent); background:rgba(217,32,32,0.08);">
                     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
                         <div>
-                            <div style="font-weight:700; font-size:13px; color:var(--text);">One-Time Setup Required</div>
-                            <p id="flasher-tools-msg" style="margin:4px 0 0 0; font-size:12px; color:var(--muted);">Install PlatformIO &amp; esptool automatically so Zandeck can compile and flash your ESP32 in one click.</p>
+                            <div style="font-weight:700; font-size:13px; color:var(--text);">One-Time Updater Setup</div>
+                            <p id="flasher-tools-msg" style="margin:4px 0 0 0; font-size:12px; color:var(--muted);">Zandeck needs to download its firmware updater components once before updating your device.</p>
                         </div>
-                        <button type="button" id="flasher-install-btn" class="btn-primary" onclick="installFlasherTools()">⬇ Install Flasher Tools</button>
+                        <button type="button" id="flasher-install-btn" class="btn-primary" onclick="installFlasherTools()">Set Up Updater</button>
                     </div>
                 </div>
 
-                <div class="settings-box">
-                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px;">
+                <div class="settings-box" style="padding:22px;">
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-bottom:16px;">
                         <div>
-                            <h3 style="margin:0; font-size:15px;">1. Select Board &amp; Flash</h3>
-                            <p style="margin:3px 0 0 0; color:var(--muted); font-size:12px;">After flashing, Zandeck automatically connects USB and mirrors your exact theme, icons, and keys onto the 3.5&quot; screen.</p>
-                        </div>
-                        <span id="flasher-tool-badge" style="font-size:11px; font-family:monospace; color:var(--muted);">Checking tools...</span>
-                    </div>
-
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
-                        <div>
-                            <label class="input-label">Board Target</label>
-                            <select id="flasher-board-select" onchange="onFlasherBoardChange()">
-                                <option value="esp32-s3">ESP32-S3 · 3.5" ILI9488 + Touch</option>
-                                <option value="esp32-s2">ESP32-S2 · 3.5" ILI9488 + Touch</option>
-                                <option value="esp32-wroom">ESP32-WROOM-32 · 3.5" ILI9488 + Touch</option>
-                                <option value="rp2040-zero">RP2040-Zero · 3.5" ILI9488 + Touch</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="input-label">USB Port / BOOTSEL</label>
-                            <div style="display:flex; gap:6px;">
-                                <select id="flasher-port-select" style="flex:1;"><option value="AUTO">Auto-Detect (Recommended)</option></select>
-                                <button type="button" class="btn-accent" title="Refresh ports &amp; RPI-RP2 drive" onclick="refreshFlasherPorts()">🔄</button>
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <h3 id="fw-consumer-device-name" style="margin:0; font-size:17px;">Zandeck Pad</h3>
+                                <span id="fw-consumer-status-pill" style="font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; background:rgba(148,163,184,0.16); color:var(--muted);">Checking status...</span>
                             </div>
+                            <p id="fw-consumer-version-line" style="margin:5px 0 0 0; color:var(--muted); font-size:13px;">Plug in your device over USB to check its firmware version automatically.</p>
                         </div>
-                        <div>
-                            <label class="input-label">Flash Baud Rate</label>
-                            <select id="flasher-baud-select">
-                                <option value="921600">921600 bps (Fast)</option>
-                                <option value="460800">460800 bps (Balanced)</option>
-                                <option value="115200">115200 bps (Safe)</option>
-                            </select>
-                        </div>
-                        <div id="flasher-usb-mode-wrap">
-                            <label class="input-label">S2 / S3 USB Port Type</label>
-                            <select id="flasher-usb-mode">
-                                <option value="cdc">Native USB-C (USB-CDC)</option>
-                                <option value="uart">UART Bridge (CP2102 / CH340)</option>
-                            </select>
-                        </div>
+                        <button type="button" id="flasher-go-btn" class="btn-primary" style="padding:10px 20px; font-size:13px; font-weight:700;" onclick="startEsp32Flash()">Install / Update Firmware</button>
                     </div>
 
-                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-top:12px; border-top:1px solid var(--border);">
-                        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                            <button type="button" id="flasher-go-btn" class="btn-primary" onclick="startEsp32Flash()">⚡ Build &amp; Flash</button>
-                            <label class="btn-accent" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                                <span>📦 Flash .bin / .uf2</span>
-                                <input type="file" id="flasher-bin-input" accept=".bin,.uf2" style="display:none;" onchange="flashUploadedBin(this)">
-                            </label>
-                        </div>
-                        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                            <button type="button" class="btn-accent" onclick="calibrateEsp32Touch()">🎯 Calibrate Touch</button>
-                            <button type="button" class="btn-accent" onclick="flipEsp32Screen()">🔄 Flip Screen 180&deg;</button>
-                        </div>
+                    <div id="fw-consumer-guidance" style="padding:11px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--border); font-size:12px; color:var(--muted); line-height:1.5;">
+                        Keep your device plugged in while updating. Your screen will restart automatically and reconnect once finished - all of your decks and layouts stay safely saved on your PC.
                     </div>
 
-                    <div id="flasher-progress-wrap" style="margin-top:14px; display:none;">
+                    <div id="flasher-progress-wrap" style="margin-top:16px; display:none;">
                         <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
-                            <span id="flasher-progress-msg" style="color:var(--text); font-weight:600;">Ready</span>
+                            <span id="flasher-progress-msg" style="color:var(--text); font-weight:600;">Preparing update...</span>
                             <span id="flasher-progress-pct" style="color:var(--muted); font-family:monospace;">0%</span>
                         </div>
-                        <div style="height:8px; background:var(--bg); border:1px solid var(--border); border-radius:999px; overflow:hidden;">
+                        <div style="height:10px; background:var(--bg); border:1px solid var(--border); border-radius:999px; overflow:hidden;">
                             <div id="flasher-progress-bar" style="height:100%; width:0%; background:var(--accent); transition:width 0.25s ease;"></div>
                         </div>
                     </div>
-
-                    <div style="margin-top:14px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <span style="font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); font-weight:700;">Flasher Output</span>
-                            <button type="button" class="btn-accent" style="padding:3px 8px; font-size:11px;" onclick="document.getElementById('flasher-log-box').textContent='Ready. Select your ESP32 board and COM port above.'">Clear</button>
-                        </div>
-                        <pre id="flasher-log-box" style="margin:0; height:150px; overflow-y:auto; padding:10px 12px; border-radius:8px; background:var(--bg); border:1px solid var(--border); font-family:monospace; font-size:11px; color:var(--muted); white-space:pre-wrap; line-height:1.45;">Ready. Select your ESP32 board and COM port above.</pre>
-                    </div>
                 </div>
 
-                <div class="settings-box">
-                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-                        <div>
-                            <h3 id="flasher-wiring-title" style="margin:0; font-size:15px;">2. Wiring Guide — ESP32-S3 to 3.5&quot; ILI9488 SPI Display</h3>
-                            <p style="margin:3px 0 0 0; color:var(--muted); font-size:12px;">Match the 14-pin header on the back of your red 3.5&quot; TFT SPI 480&times;320 module to these GPIOs.</p>
-                        </div>
-                        <span id="flasher-spi-badge" style="font-size:11px; font-family:monospace; color:var(--accent);">FSPI (SPI2)</span>
-                    </div>
-                    <div style="padding:8px 10px; border-radius:8px; background:rgba(217,32,32,0.1); border:1px solid var(--accent); font-size:12px; color:var(--text); margin-bottom:12px;">
-                        <strong>Important:</strong> Leave LCD <code>SDO(MISO)</code> <strong>disconnected</strong>! Wire only <code>T_DO</code> to the ESP32 MISO pin so the ILI9488 does not block XPT2046 touch readings.
-                    </div>
-                    <div style="overflow-x:auto;">
-                        <table style="width:100%; border-collapse:collapse; font-size:12px;">
-                            <thead>
-                                <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
-                                    <th style="padding:6px 8px;">3.5&quot; Display Pin</th>
-                                    <th style="padding:6px 8px;">ESP32 Pin</th>
-                                    <th style="padding:6px 8px;">Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody id="flasher-wiring-tbody"></tbody>
-                        </table>
-                    </div>
-                </div>
+                <details id="flasher-advanced-details" class="settings-box" style="padding:16px 20px;">
+                    <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--text); list-style:none; display:flex; align-items:center; justify-content:space-between;">
+                        <span>Advanced &amp; Technical Details</span>
+                        <span style="font-size:11px; color:var(--muted); font-weight:500;">Board override, manual ports, custom files, wiring &amp; logs &#9662;</span>
+                    </summary>
 
-                <div class="settings-box">
-                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
-                        <div>
-                            <h3 style="margin:0; font-size:15px;">3. 3D Printable Enclosure — Hollow-Back Studio Stand (98.0 &times; 56.3 mm)</h3>
-                            <p style="margin:3px 0 0 0; color:var(--muted); font-size:12px;">Low-filament hollow-back stand (~45% less plastic, zero dead top wedge) with 26.8 mm solid-sided pod, flat right-bay cradle for headered RP2040-Zero (3 mm solder tips against backplate + F-F DuPonts), 4 recessed 8 mm rubber feet, and debossed ZANDECK branding.</p>
+                    <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                            <span style="font-size:12px; font-weight:700; color:var(--text);">Manual Flash Options</span>
+                            <span id="flasher-tool-badge" style="font-size:11px; font-family:monospace; color:var(--muted);">Checking tools...</span>
                         </div>
-                        <a href="/api/case/bundle.zip" download="zandeck_3d_case_files.zip" class="btn-primary" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">⬇ Download All Case Files (.zip)</a>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:14px;">
+                            <div>
+                                <label class="input-label">Board Target</label>
+                                <select id="flasher-board-select" onchange="onFlasherBoardChange()">
+                                    <option value="rp2040-zero">RP2040-Zero · 3.5" ILI9488 + Touch</option>
+                                    <option value="esp32-wroom">ESP32-WROOM-32 · 3.5" ILI9488 + Touch</option>
+                                    <option value="esp32-s3">ESP32-S3 · 3.5" ILI9488 + Touch</option>
+                                    <option value="esp32-s2">ESP32-S2 · 3.5" ILI9488 + Touch</option>
+                                    <option value="guition-43">Guition 4.3" IPS (ESP32-S3 All-in-One)</option>
+                                    <option value="esp32-cyd-28">ESP32 2.8" CYD (All-in-One)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="input-label">USB Port / BOOTSEL</label>
+                                <div style="display:flex; gap:6px;">
+                                    <select id="flasher-port-select" style="flex:1;"><option value="AUTO">Auto-Detect (Recommended)</option></select>
+                                    <button type="button" class="btn-accent" title="Refresh ports" onclick="refreshFlasherPorts()">↻</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="input-label">Baud Rate</label>
+                                <select id="flasher-baud-select">
+                                    <option value="921600">921600 bps (Fast)</option>
+                                    <option value="460800">460800 bps (Balanced)</option>
+                                    <option value="115200">115200 bps (Safe)</option>
+                                </select>
+                            </div>
+                            <div id="flasher-usb-mode-wrap">
+                                <label class="input-label">S2 / S3 USB Port Type</label>
+                                <select id="flasher-usb-mode">
+                                    <option value="cdc">Native USB-C (USB-CDC)</option>
+                                    <option value="uart">UART Bridge (CP2102 / CH340)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px;">
+                            <label class="btn-accent" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                                <span>Flash Custom .bin / .uf2</span>
+                                <input type="file" id="flasher-bin-input" accept=".bin,.uf2" style="display:none;" onchange="flashUploadedBin(this)">
+                            </label>
+                            <button type="button" class="btn-accent" onclick="switchNavPage('Serial Console')">Open Serial Console</button>
+                        </div>
+
+                        <div style="margin-bottom:18px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); font-weight:700;">Technical Output Log</span>
+                                <button type="button" class="btn-accent" style="padding:3px 8px; font-size:11px;" onclick="document.getElementById('flasher-log-box').textContent='Ready.'">Clear</button>
+                            </div>
+                            <pre id="flasher-log-box" style="margin:0; height:140px; overflow-y:auto; padding:10px 12px; border-radius:8px; background:var(--bg); border:1px solid var(--border); font-family:monospace; font-size:11px; color:var(--muted); white-space:pre-wrap; line-height:1.45;">Ready.</pre>
+                        </div>
+
+                        <div style="padding-top:14px; border-top:1px solid var(--border); margin-bottom:18px;">
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                                <h4 id="flasher-wiring-title" style="margin:0; font-size:14px;">Wiring Guide</h4>
+                                <span id="flasher-spi-badge" style="font-size:11px; font-family:monospace; color:var(--accent);">SPI</span>
+                            </div>
+                            <div style="overflow-x:auto;">
+                                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                                    <thead>
+                                        <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
+                                            <th style="padding:6px 8px;">Display Pin</th>
+                                            <th style="padding:6px 8px;">Board Pin</th>
+                                            <th style="padding:6px 8px;">Notes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="flasher-wiring-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div style="padding-top:14px; border-top:1px solid var(--border);">
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+                                <div style="font-size:13px; font-weight:600;">3D Printable Enclosure Files</div>
+                                <a href="/api/case/bundle.zip" download="zandeck_3d_case_files.zip" class="btn-accent" style="text-decoration:none; font-size:12px;">Download Case Bundle (.zip)</a>
+                            </div>
+                        </div>
                     </div>
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; margin-bottom:10px;">
-                        <a href="/api/case/download/zandeck_front_body.stl" download="zandeck_front_body.stl" class="btn-accent" style="text-decoration:none; justify-content:center; display:inline-flex; align-items:center; gap:6px;">⬇ Front Body (.stl)</a>
-                        <a href="/api/case/download/zandeck_backplate_snapfit.stl" download="zandeck_backplate_snapfit.stl" class="btn-accent" style="text-decoration:none; justify-content:center; display:inline-flex; align-items:center; gap:6px;">⬇ Snap Backplate (.stl)</a>
-                        <a href="/api/case/download/zandeck_case_parametric.scad" download="zandeck_case_parametric.scad" class="btn-accent" style="text-decoration:none; justify-content:center; display:inline-flex; align-items:center; gap:6px;">⬇ OpenSCAD (.scad)</a>
-                        <a href="/api/case/download/PRINT_GUIDE.txt" download="PRINT_GUIDE.txt" class="btn-accent" style="text-decoration:none; justify-content:center; display:inline-flex; align-items:center; gap:6px;">⬇ Print Guide (.txt)</a>
-                    </div>
-                    <div style="font-size:11px; color:var(--muted);">
-                        Slicer settings: <strong style="color:var(--text);">0.20 mm layers &middot; 3 walls &middot; 20% infill &middot; NO supports</strong> (both STLs are pre-oriented flat on the build plate).
-                    </div>
-                </div>
+                </details>
             </div>
         </div>
 
@@ -1731,7 +1798,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 <div class="page-header-row">
                     <div>
                         <h1>Icon Studio</h1>
-                        <p class="page-subtitle">Search 200,000+ open-source vector SVGs in one phrase — instant, free, zero rate limits, and auto-restyled to match your 6 Zandeck packs.</p>
+                        <p class="page-subtitle">Search 200,000+ open-source vector SVGs in one phrase - instant, free, zero rate limits, and auto-restyled to match your 6 Zandeck packs.</p>
                     </div>
                     <div style="font-size:12px; color:var(--muted); font-family:monospace;">
                         Active deck: <strong id="icon-studio-active-profile" style="color:var(--text);">Default Profile</strong>
@@ -1851,7 +1918,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
     </div>
 
     <script>
-        // 12 CURATED COLOR STYLES (Exact 3 Originals + 9 New)
+        // Built-in color styles
         const THEMES = {
             espresso:  { name: 'Warm Espresso',   group: 'Original',    bg: '#120c09', rail: '#0a0705', panel: '#1b120d', surface: '#251a13', accent: '#d92020', accentHover: '#ff3333', accentFg: '#ffffff', text: '#f3e5d8', muted: '#8c7362', border: '#36251b', casing: '#0a0705', terminal: '#0a0705' },
             ocean:     { name: 'Deep Ocean',      group: 'Original',    bg: '#0f172a', rail: '#090e1a', panel: '#1e293b', surface: '#334155', accent: '#38bdf8', accentHover: '#7dd3fc', accentFg: '#082f49', text: '#f8fafc', muted: '#94a3b8', border: '#475569', casing: '#090f1d', terminal: '#080d18' },
@@ -1873,7 +1940,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             { id: 'set 2',     name: 'Set 2 (Solid Glyph)',    desc: 'Bold high-contrast silhouettes' },
             { id: 'duotone',   name: 'Set 3 (Duotone Studio)', desc: 'Layered studio fills + crimson accents' },
             { id: 'neon',      name: 'Set 4 (Neon Glow)',      desc: 'Luminous cyan & amber stroke glow' },
-            { id: 'pixel',     name: 'Set 5 (Retro Pixel)',    desc: 'Crisp 16-bit pixel art grid' },
+            { id: 'pixel',     name: 'Set 5 (Retro Pixel)',    desc: '16-bit pixel art grid' },
             { id: 'blueprint', name: 'Set 6 (CAD Blueprint)',  desc: 'Technical schematic with corner ticks' }
         ];
 
@@ -2125,7 +2192,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 autoOpt.value = 'AUTO';
                 if (board === 'rp2040-zero') {
                     autoOpt.textContent = cachedRp2040Mount
-                        ? `Auto-Detect — RPI-RP2 Ready (${cachedRp2040Mount})`
+                        ? `Auto-Detect - RPI-RP2 Ready (${cachedRp2040Mount})`
                         : 'Auto-Detect (BOOTSEL RPI-RP2 / USB)';
                 } else {
                     autoOpt.textContent = cachedRp2040Mount
@@ -2617,47 +2684,57 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
         function renderThemeControls() {
             const dd = document.getElementById('theme-dropdown');
             const gal = document.getElementById('settings-theme-gallery');
-            dd.innerHTML = ''; gal.innerHTML = '';
+            if (dd) dd.innerHTML = '';
+            if (gal) gal.innerHTML = '';
 
             Object.entries(THEMES).forEach(([id, t]) => {
                 const active = appSettings.theme === id;
 
-                const item = document.createElement('div');
-                item.className = 'dropdown-item';
-                item.innerHTML = `<span style="display:flex; align-items:center; gap:8px;"><span class="swatch-pair"><span class="swatch-dot" style="background:${t.bg};"></span><span class="swatch-dot" style="background:${t.accent};"></span></span>${t.name}</span>${active ? '✓' : ''}`;
-                item.onclick = () => { setTheme(id); document.getElementById('dd-theme').classList.remove('open'); };
-                dd.appendChild(item);
+                if (dd) {
+                    const item = document.createElement('div');
+                    item.className = 'dropdown-item';
+                    item.innerHTML = `<span style="display:flex; align-items:center; gap:8px;"><span class="swatch-pair"><span class="swatch-dot" style="background:${t.bg};"></span><span class="swatch-dot" style="background:${t.accent};"></span></span>${t.name}</span>${active ? '✓' : ''}`;
+                    item.onclick = () => { setTheme(id); document.getElementById('dd-theme').classList.remove('open'); };
+                    dd.appendChild(item);
+                }
 
-                const card = document.createElement('button');
-                card.type = 'button';
-                card.className = 'theme-card';
-                card.style.cssText = `background:${t.panel}; color:${t.text}; border-color:${active ? t.accent : t.border};`;
-                card.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:8px;"><span class="swatch-pair"><span class="swatch-dot" style="background:${t.bg};"></span><span class="swatch-dot" style="background:${t.surface};"></span><span class="swatch-dot" style="background:${t.accent};"></span></span><span style="color:${t.accent}; font-weight:bold;">${active ? '✓' : ''}</span></div><div style="font-size:12px; font-weight:700;">${t.name}</div><div style="font-size:10px; color:${t.muted}; margin-top:2px;">${t.group}</div>`;
-                card.onclick = () => setTheme(id);
-                gal.appendChild(card);
+                if (gal) {
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'theme-card';
+                    card.style.cssText = `background:${t.panel}; color:${t.text}; border-color:${active ? t.accent : t.border};`;
+                    card.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:8px;"><span class="swatch-pair"><span class="swatch-dot" style="background:${t.bg};"></span><span class="swatch-dot" style="background:${t.surface};"></span><span class="swatch-dot" style="background:${t.accent};"></span></span><span style="color:${t.accent}; font-weight:bold;">${active ? '✓' : ''}</span></div><div style="font-size:12px; font-weight:700;">${t.name}</div><div style="font-size:10px; color:${t.muted}; margin-top:2px;">${t.group}</div>`;
+                    card.onclick = () => setTheme(id);
+                    gal.appendChild(card);
+                }
             });
         }
 
         function renderIconSetControls() {
             const dd = document.getElementById('icon-set-dropdown');
             const gal = document.getElementById('settings-icon-gallery');
-            dd.innerHTML = ''; gal.innerHTML = '';
+            if (dd) dd.innerHTML = '';
+            if (gal) gal.innerHTML = '';
 
             ICON_SETS.forEach(set => {
                 const active = (appSettings.icon_set || 'default') === set.id;
 
-                const item = document.createElement('div');
-                item.className = 'dropdown-item';
-                item.innerHTML = `<span style="display:flex; align-items:center; gap:8px;"><img src="${getIconDataUri('hotkey', set.id)}" style="width:16px;height:16px;">${set.name}</span>${active ? '✓' : ''}`;
-                item.onclick = () => { setIconSet(set.id); document.getElementById('dd-icons').classList.remove('open'); };
-                dd.appendChild(item);
+                if (dd) {
+                    const item = document.createElement('div');
+                    item.className = 'dropdown-item';
+                    item.innerHTML = `<span style="display:flex; align-items:center; gap:8px;"><img src="${getIconDataUri('hotkey', set.id)}" style="width:16px;height:16px;">${set.name}</span>${active ? '✓' : ''}`;
+                    item.onclick = () => { setIconSet(set.id); document.getElementById('dd-icons').classList.remove('open'); };
+                    dd.appendChild(item);
+                }
 
-                const card = document.createElement('button');
-                card.type = 'button';
-                card.className = 'icon-set-card' + (active ? ' active' : '');
-                card.innerHTML = `<div style="display:flex; gap:6px; margin-bottom:8px;">${['hotkey','multi','mute','cpu'].map(k => `<img src="${getIconDataUri(k, set.id)}" style="width:20px;height:20px;background:var(--surface);padding:3px;border-radius:4px;">`).join('')}</div><div style="font-size:12px; font-weight:700; color:var(--text);">${set.name}</div><div style="font-size:11px; color:var(--muted); margin-top:2px;">${set.desc}</div>`;
-                card.onclick = () => setIconSet(set.id);
-                gal.appendChild(card);
+                if (gal) {
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'icon-set-card' + (active ? ' active' : '');
+                    card.innerHTML = `<div style="display:flex; gap:6px; margin-bottom:8px;">${['hotkey','multi','mute','cpu'].map(k => `<img src="${getIconDataUri(k, set.id)}" style="width:20px;height:20px;background:var(--surface);padding:3px;border-radius:4px;">`).join('')}</div><div style="font-size:12px; font-weight:700; color:var(--text);">${set.name}</div><div style="font-size:11px; color:var(--muted); margin-top:2px;">${set.desc}</div>`;
+                    card.onclick = () => setIconSet(set.id);
+                    gal.appendChild(card);
+                }
             });
 
             const applyItem = document.createElement('div');
@@ -2947,6 +3024,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
         // Navigation & search
         const pageMap = {
+            'Devices': 'page-devices',
             'Editor': 'page-editor', 'Profiles': 'page-profiles', 'Icon Studio': 'page-icons',
             'Add-Ons': 'page-addons', 'Discord': 'page-discord', 'Hardware Settings': 'page-settings',
             'Serial Console': 'page-console', 'Firmware Flasher': 'page-flasher'
@@ -2956,6 +3034,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             if (!targetId) return;
             document.querySelectorAll('.nav-tab, .mobile-nav-btn').forEach(n => n.classList.toggle('active', n.dataset.page === title));
             document.querySelectorAll('.app-page').forEach(p => p.classList.toggle('active', p.id === targetId));
+            if (title === 'Devices') refreshDevicesList();
             if (title === 'Discord') refreshDiscordPage();
             if (title === 'Add-Ons') refreshAddons();
             if (title === 'Icon Studio') {
@@ -2963,9 +3042,12 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 renderIconStudioControls();
                 refreshCustomIcons();
             }
-            if (title === 'Hardware Settings' || title === 'Firmware Flasher') wsSend({ type: 'get_com_ports' });
+            if (title === 'Hardware Settings' || title === 'Firmware Flasher' || title === 'Devices') wsSend({ type: 'get_com_ports' });
             if (title === 'Hardware Settings') refreshBridgeStatus();
-            if (title === 'Firmware Flasher') refreshFlasherStatus();
+            if (title === 'Firmware Flasher') {
+                refreshFlasherStatus();
+                updateConsumerFirmwareView();
+            }
         };
 
         function renderBridgeFeedback(fb = {}) {
@@ -3117,8 +3199,8 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             if (pick) {
                 pick.value = hasCustom ? val : getThemeSurfaceHex();
                 pick.title = hasCustom
-                    ? `Custom color (${val}) — click to change`
-                    : 'Theme Default (Auto) — click to pick a custom color';
+                    ? `Custom color (${val}) - click to change`
+                    : 'Theme Default (Auto) - click to pick a custom color';
             }
             if (autoBtn) {
                 autoBtn.textContent = hasCustom ? 'Auto' : 'Auto ✓';
@@ -3665,7 +3747,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             if (data.image) {
                 currentMainBgImage = data.image;
                 updateLivePreviewBg();
-                showToast('Button background uploaded — click Save Key');
+                showToast('Button background uploaded - click Save Key');
             }
             e.target.value = '';
         });
@@ -3970,10 +4052,12 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             document.getElementById('serial-input').value = cmd;
             document.getElementById('serial-send-btn').click();
         };
-        document.getElementById('refresh-ports-btn').addEventListener('click', () => wsSend({ type: 'get_com_ports' }));
-        document.getElementById('connect-serial-btn').addEventListener('click', (e) => {
+        const _refPortsBtn = document.getElementById('refresh-ports-btn');
+        if (_refPortsBtn) _refPortsBtn.addEventListener('click', () => wsSend({ type: 'get_com_ports' }));
+        const _connSerBtn = document.getElementById('connect-serial-btn');
+        if (_connSerBtn) _connSerBtn.addEventListener('click', (e) => {
             if (e.target.innerText === 'Connect') {
-                const port = document.getElementById('serial-port-select').value || 'AUTO';
+                const port = document.getElementById('serial-port-select')?.value || 'AUTO';
                 wsSend({ type: 'connect_serial', port });
             } else {
                 wsSend({ type: 'disconnect_serial' });
@@ -4762,17 +4846,15 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     renderComPortSelects(msg.data || [], msg.rp2040_mount);
                     return;
                 }
+                if (msg.type === 'devices_update') { applyDevicesPayload(msg); return; }
                 if (msg.type === 'serial_status') {
                     const badge = document.getElementById('usb-status');
                     const btn = document.getElementById('connect-serial-btn');
-                    const hdrBtn = document.getElementById('header-usb-btn');
-                    const hdrLbl = document.getElementById('header-usb-label');
                     const serialSel = document.getElementById('serial-port-select');
                     if (msg.status === 'connected') {
                         const portSuffix = msg.port ? ` (${msg.port})` : '';
-                        badge.innerHTML = `🟢 Connected${portSuffix}`; badge.style.color = '#4ade80';
-                        btn.innerText = 'Disconnect'; btn.className = 'btn-accent';
-                        hdrBtn.classList.add('connected'); hdrLbl.textContent = msg.port ? `USB · ${msg.port}` : 'USB Ready';
+                        if (badge) { badge.innerHTML = `🟢 Connected${portSuffix}`; badge.style.color = '#4ade80'; }
+                        if (btn) { btn.innerText = 'Disconnect'; btn.className = 'btn-accent'; }
                         if (serialSel && msg.port) {
                             const hasOpt = Array.from(serialSel.options).some(o => o.value === msg.port);
                             if (!hasOpt) {
@@ -4784,11 +4866,13 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                             serialSel.value = msg.port;
                         }
                     } else {
-                        badge.innerHTML = msg.status === 'error' ? '⚠️ Connection Failed' : '🔴 Not Connected (Auto-scanning...)';
-                        badge.style.color = msg.status === 'error' ? 'var(--accent)' : 'var(--muted)';
-                        btn.innerText = 'Connect'; btn.className = 'btn-primary';
-                        hdrBtn.classList.remove('connected'); hdrLbl.textContent = 'Connect USB';
+                        if (badge) {
+                            badge.innerHTML = msg.status === 'error' ? '⚠️ Connection Failed' : '🔴 Not Connected (Auto-scanning...)';
+                            badge.style.color = msg.status === 'error' ? 'var(--accent)' : 'var(--muted)';
+                        }
+                        if (btn) { btn.innerText = 'Connect'; btn.className = 'btn-primary'; }
                     }
+                    refreshDevicesList();
                     return;
                 }
                 if (msg.type === 'discord_status') { updateDiscordPill(msg.status === 'connected'); if (msg.status === 'connected') setDiscordErrorBanner(''); return; }
@@ -4854,7 +4938,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 const desc = cmd && cmd.action ? (cmd.label || cmd.action) : 'Empty slot';
                 const o = document.createElement('option');
                 o.value = sid;
-                o.textContent = `Key ${sid} — ${desc}`;
+                o.textContent = `Key ${sid} - ${desc}`;
                 sel.appendChild(o);
             }
             sel.value = prevVal;
@@ -5161,7 +5245,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
                 const thumb = document.createElement('div');
                 thumb.className = 'saved-icon-thumb';
-                thumb.title = `${item.name} — "${item.prompt || ''}"`;
+                thumb.title = `${item.name} - "${item.prompt || ''}"`;
                 const img = document.createElement('img');
                 img.src = item.dataUri;
                 img.alt = item.name || 'Custom Icon';
@@ -5860,7 +5944,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             const usbWrap = document.getElementById('flasher-usb-mode-wrap');
             if (!sel || !tbody) return;
             const board = flasherBoardMap[sel.value] || FLASHER_DEFAULT_BOARDS['esp32-s3'];
-            if (title) title.textContent = `2. Wiring Guide — ${board.name} to 3.5" ILI9488 SPI Display`;
+            if (title) title.textContent = `2. Wiring Guide - ${board.name} to 3.5" ILI9488 SPI Display`;
             if (spiBadge) spiBadge.textContent = board.spi_bus || '';
             if (usbWrap) usbWrap.style.display = board.supports_usb_mode ? 'block' : 'none';
             tbody.textContent = '';
@@ -6057,12 +6141,531 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             } catch {}
         };
 
+        let devicesState = { active_device_id: '', latest_fw_version: '1.0.0', connected_count: 0, devices: [], available_models: [] };
+        let firmwareTargetDeviceId = '';
+        const _stlMeshCache = new Map();
+
+        function parseStlBuffer(buf) {
+            const dv = new DataView(buf);
+            let tris = [];
+            const isBinary = buf.byteLength >= 84 && (84 + dv.getUint32(80, true) * 50 === buf.byteLength);
+            if (isBinary) {
+                const count = dv.getUint32(80, true);
+                const step = count > 8000 ? Math.ceil(count / 8000) : 1;
+                for (let i = 0; i < count; i += step) {
+                    const off = 84 + i * 50;
+                    const nx = dv.getFloat32(off, true), ny = dv.getFloat32(off + 4, true), nz = dv.getFloat32(off + 8, true);
+                    const v1 = [dv.getFloat32(off + 12, true), dv.getFloat32(off + 16, true), dv.getFloat32(off + 20, true)];
+                    const v2 = [dv.getFloat32(off + 24, true), dv.getFloat32(off + 28, true), dv.getFloat32(off + 32, true)];
+                    const v3 = [dv.getFloat32(off + 36, true), dv.getFloat32(off + 40, true), dv.getFloat32(off + 44, true)];
+                    tris.push({ n: [nx, ny, nz], v: [v1, v2, v3] });
+                }
+            } else {
+                const txt = new TextDecoder().decode(buf);
+                const verts = [];
+                const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
+                let m;
+                while ((m = re.exec(txt)) !== null) {
+                    verts.push([parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
+                    if (verts.length === 3) {
+                        const [a, b, c] = verts;
+                        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+                        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+                        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                        const nl = Math.hypot(nx, ny, nz) || 1;
+                        tris.push({ n: [nx / nl, ny / nl, nz / nl], v: [a, b, c] });
+                        verts.length = 0;
+                    }
+                }
+            }
+            if (!tris.length) return null;
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+            tris.forEach(t => t.v.forEach(([x, y, z]) => {
+                if (x < minX) minX = x; if (x > maxX) maxX = x;
+                if (y < minY) minY = y; if (y > maxY) maxY = y;
+                if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+            }));
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+            const scale = Math.max(maxX - minX, maxY - minY, maxZ - minZ) || 1;
+            tris.forEach(t => {
+                t.v = t.v.map(([x, y, z]) => [(x - cx) / scale, (y - cy) / scale, (z - cz) / scale]);
+            });
+            return tris;
+        }
+
+        async function loadStlMesh(url) {
+            if (!url || !url.toLowerCase().endsWith('.stl')) return null;
+            if (_stlMeshCache.has(url)) return _stlMeshCache.get(url);
+            try {
+                const res = await fetch(url);
+                if (!res.ok) { _stlMeshCache.set(url, null); return null; }
+                const mesh = parseStlBuffer(await res.arrayBuffer());
+                _stlMeshCache.set(url, mesh);
+                return mesh;
+            } catch {
+                _stlMeshCache.set(url, null);
+                return null;
+            }
+        }
+
+        function buildFallbackStandMesh() {
+            const tris = [];
+            const pushQuad = (a, b, c, d, role) => {
+                const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+                const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+                const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                const nl = Math.hypot(nx, ny, nz) || 1;
+                const n = [nx / nl, ny / nl, nz / nl];
+                tris.push({ n, v: [a, b, c], role }, { n, v: [a, c, d], role });
+            };
+            const W = 0.52, H = 0.34, D_bot = 0.24, D_top = 0.09, tilt = 0.14;
+            const flb = [-W, -H * 0.55, D_bot], frb = [W, -H * 0.55, D_bot];
+            const flt = [-W, H * 0.55, D_bot - tilt], frt = [W, H * 0.55, D_bot - tilt];
+            const blb = [-W, -H * 0.55, -D_bot], brb = [W, -H * 0.55, -D_bot];
+            const blt = [-W, H * 0.55, -D_top], brt = [W, H * 0.55, -D_top];
+            pushQuad(flb, frb, frt, flt, 'bezel');
+            pushQuad(brb, blb, blt, brt, 'body');
+            pushQuad(flt, frt, brt, blt, 'body');
+            pushQuad(blb, flb, flt, blt, 'body');
+            pushQuad(frb, brb, brt, frt, 'body');
+            pushQuad(blb, brb, frb, flb, 'body');
+            const sw = W * 0.84, sh = H * 0.42;
+            const s1 = [-sw, -sh * 0.95, D_bot - 0.015], s2 = [sw, -sh * 0.95, D_bot - 0.015];
+            const s3 = [sw, sh * 1.05, D_bot - tilt + 0.015], s4 = [-sw, sh * 1.05, D_bot - tilt + 0.015];
+            pushQuad(s1, s2, s3, s4, 'screen');
+            return tris;
+        }
+        const _FALLBACK_PAD_MESH = buildFallbackStandMesh();
+
+        function mountDevice3DCanvas(canvas, device) {
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const W = canvas.clientWidth || 290;
+            const H = canvas.clientHeight || 156;
+            canvas.width = Math.round(W * dpr);
+            canvas.height = Math.round(H * dpr);
+            ctx.scale(dpr, dpr);
+
+            let yaw = -0.38, pitch = 0.28;
+            let dragging = false, lastX = 0, lastY = 0;
+            let mesh = _FALLBACK_PAD_MESH;
+            let isRealStl = false;
+
+            const accentHex = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#d92020';
+
+            function render() {
+                ctx.clearRect(0, 0, W, H);
+                const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, 10, W * 0.5, H * 0.5, W * 0.65);
+                grad.addColorStop(0, device.connected ? 'rgba(74,222,128,0.12)' : 'rgba(148,163,184,0.08)');
+                grad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, W, H);
+
+                const cy = Math.cos(yaw), sy = Math.sin(yaw);
+                const cp = Math.cos(pitch), sp = Math.sin(pitch);
+                const scale = Math.min(W, H) * (isRealStl ? 0.92 : 1.08);
+                const cx = W / 2, cy0 = H / 2 + 4;
+                const lx = 0.45, ly = 0.72, lz = 0.55;
+                const ll = Math.hypot(lx, ly, lz);
+
+                const proj = [];
+                for (let i = 0; i < mesh.length; i++) {
+                    const t = mesh[i];
+                    const pts = t.v.map(([x, y, z]) => {
+                        const rx = x * cy + z * sy;
+                        const rz = -x * sy + z * cy;
+                        const ry = y * cp - rz * sp;
+                        const fz = y * sp + rz * cp;
+                        const persp = 2.4 / (2.4 - fz);
+                        return [cx + rx * scale * persp, cy0 - ry * scale * persp, fz];
+                    });
+                    const ux = pts[1][0] - pts[0][0], uy = pts[1][1] - pts[0][1];
+                    const vx = pts[2][0] - pts[0][0], vy = pts[2][1] - pts[0][1];
+                    if (isRealStl && (ux * vy - uy * vx) > 0) continue;
+                    const rnx = t.n[0] * cy + t.n[2] * sy;
+                    const rnz = -t.n[0] * sy + t.n[2] * cy;
+                    const rny = t.n[1] * cp - rnz * sp;
+                    const fnz = t.n[1] * sp + rnz * cp;
+                    const diff = Math.max(0.18, (rnx * lx + rny * ly + fnz * lz) / ll);
+                    const avgZ = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+                    proj.push({ pts, diff, avgZ, role: t.role || 'body' });
+                }
+                proj.sort((a, b) => a.avgZ - b.avgZ);
+
+                for (let i = 0; i < proj.length; i++) {
+                    const p = proj[i];
+                    ctx.beginPath();
+                    ctx.moveTo(p.pts[0][0], p.pts[0][1]);
+                    ctx.lineTo(p.pts[1][0], p.pts[1][1]);
+                    ctx.lineTo(p.pts[2][0], p.pts[2][1]);
+                    ctx.closePath();
+                    if (p.role === 'screen') {
+                        ctx.fillStyle = device.connected ? '#131a26' : '#0f1218';
+                        ctx.fill();
+                        ctx.strokeStyle = device.connected ? accentHex : 'rgba(255,255,255,0.14)';
+                        ctx.lineWidth = 1.2;
+                        ctx.stroke();
+                    } else {
+                        const base = p.role === 'bezel' ? 42 : 58;
+                        const shade = Math.min(220, Math.round(base + p.diff * 95));
+                        ctx.fillStyle = `rgb(${shade},${shade},${Math.min(230, shade + 6)})`;
+                        ctx.fill();
+                        if (!isRealStl) {
+                            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+                            ctx.lineWidth = 0.8;
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+
+            canvas.onpointerdown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); };
+            canvas.onpointermove = (e) => {
+                if (!dragging) return;
+                yaw += (e.clientX - lastX) * 0.012;
+                pitch = Math.max(-0.9, Math.min(1.1, pitch + (e.clientY - lastY) * 0.012));
+                lastX = e.clientX; lastY = e.clientY;
+                render();
+            };
+            canvas.onpointerup = () => { dragging = false; };
+            render();
+
+            if (device.model_3d_url) {
+                loadStlMesh(device.model_3d_url).then(loaded => {
+                    if (loaded && loaded.length) {
+                        mesh = loaded;
+                        isRealStl = true;
+                        render();
+                    }
+                });
+            }
+        }
+
+        function updateHeaderDevicePill() {
+            const hdrBtn = document.getElementById('header-usb-btn');
+            const hdrLbl = document.getElementById('header-usb-label');
+            if (!hdrBtn || !hdrLbl) return;
+            const n = Number(devicesState.connected_count || 0);
+            if (n > 0) {
+                hdrBtn.classList.add('connected');
+                hdrLbl.textContent = n === 1 ? '1 Device Connected' : `${n} Devices Connected`;
+            } else {
+                hdrBtn.classList.remove('connected');
+                hdrLbl.textContent = 'No Device';
+            }
+        }
+
+        function renderDeckDeviceSwitcher() {
+            const wrap = document.getElementById('deck-device-switcher-wrap');
+            const sel = document.getElementById('deck-device-select');
+            if (!wrap || !sel) return;
+            const devs = devicesState.devices || [];
+            if (devs.length <= 1) {
+                wrap.style.display = 'none';
+                return;
+            }
+            wrap.style.display = 'flex';
+            sel.innerHTML = '';
+            devs.forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                opt.textContent = `${d.connected ? '● ' : '○ '}${d.name}`;
+                if (d.id === devicesState.active_device_id) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        function renderDevicesGrid() {
+            const grid = document.getElementById('devices-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            const devs = devicesState.devices || [];
+            devs.forEach(dev => {
+                const card = document.createElement('div');
+                card.className = 'settings-box';
+                card.style.cssText = `margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column; border-color:${dev.is_active ? 'var(--accent)' : 'var(--border)'};`;
+
+                const connBg = dev.connected ? 'rgba(74,222,128,0.16)' : 'rgba(148,163,184,0.14)';
+                const connCol = dev.connected ? '#4ade80' : 'var(--muted)';
+                const connText = dev.connected ? 'Connected' : 'Disconnected';
+
+                let fwText = 'Offline', fwCol = 'var(--muted)', fwBg = 'rgba(148,163,184,0.12)';
+                if (dev.fw_status === 'up_to_date') {
+                    fwText = `Up to date · v${dev.fw_version}`;
+                    fwCol = '#4ade80'; fwBg = 'rgba(74,222,128,0.14)';
+                } else if (dev.fw_status === 'update_available') {
+                    fwText = `Update available · v${dev.latest_fw_version}`;
+                    fwCol = '#fbbf24'; fwBg = 'rgba(251,191,36,0.16)';
+                } else if (dev.connected) {
+                    fwText = 'Firmware ready';
+                    fwCol = '#38bdf8'; fwBg = 'rgba(56,189,248,0.15)';
+                }
+
+                card.innerHTML = `
+                    <div style="position:relative; height:164px; background:var(--bg); border-bottom:1px solid var(--border);">
+                        <canvas class="device-3d-canvas" style="width:100%; height:100%; display:block; cursor:grab;" title="Drag to rotate 3D preview"></canvas>
+                        <span style="position:absolute; top:10px; left:10px; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:${connBg}; color:${connCol};">${connText}</span>
+                        ${dev.is_active ? '<span style="position:absolute; top:10px; right:10px; font-size:10px; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--accent); color:#fff;">Active</span>' : ''}
+                    </div>
+                    <div style="padding:14px 16px; display:flex; flex-direction:column; gap:10px; flex:1;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                            <div>
+                                <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(dev.name)}</div>
+                                <div style="font-size:12px; color:var(--muted); margin-top:2px;">${escapeHtml(dev.model_name)} &middot; ${dev.profile_count} ${dev.profile_count === 1 ? 'layout' : 'layouts'}</div>
+                            </div>
+                        </div>
+                        <div>
+                            <span style="display:inline-block; font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; background:${fwBg}; color:${fwCol};">${escapeHtml(fwText)}</span>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:8px; border-top:1px solid var(--border);">
+                            <button type="button" class="btn-primary" style="flex:1; padding:7px 10px; font-size:12px;" onclick="configureDevice('${dev.id}')">Configure</button>
+                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="openDeviceFirmware('${dev.id}')">${dev.fw_status === 'update_available' ? 'Update' : 'Firmware'}</button>
+                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="renameDevicePrompt('${dev.id}')">Rename</button>
+                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="openDeviceSettingsModal('${dev.id}')">Settings</button>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+                const canvas = card.querySelector('.device-3d-canvas');
+                requestAnimationFrame(() => mountDevice3DCanvas(canvas, dev));
+            });
+        }
+
+        function applyDevicesPayload(data) {
+            if (!data || !Array.isArray(data.devices)) return;
+            devicesState = data;
+            updateHeaderDevicePill();
+            renderDeckDeviceSwitcher();
+            renderDevicesGrid();
+            updateConsumerFirmwareView();
+        }
+
+        window.refreshDevicesList = async function() {
+            try {
+                const r = await fetch('/api/devices');
+                if (!r.ok) return;
+                applyDevicesPayload(await r.json());
+            } catch {}
+        };
+
+        window.selectActiveDevice = async function(deviceId) {
+            if (!deviceId) return;
+            try {
+                const r = await fetch('/api/devices/select', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ device_id: deviceId })
+                });
+                const d = await r.json();
+                if (r.ok) {
+                    applyDevicesPayload(d);
+                    const dev = (d.devices || []).find(x => x.id === deviceId);
+                    if (dev) showToast(`Switched to ${dev.name}`);
+                }
+            } catch {}
+        };
+
+        window.configureDevice = async function(deviceId) {
+            if (deviceId && deviceId !== devicesState.active_device_id) {
+                await selectActiveDevice(deviceId);
+            }
+            switchNavPage('Editor');
+        };
+
+        window.openAddDeviceModal = function() {
+            const m = document.getElementById('add-device-modal');
+            const inp = document.getElementById('add-dev-name');
+            if (inp) inp.value = '';
+            if (m) m.style.display = 'flex';
+        };
+        window.closeAddDeviceModal = function() {
+            const m = document.getElementById('add-device-modal');
+            if (m) m.style.display = 'none';
+        };
+        window.submitAddDevice = async function() {
+            const name = (document.getElementById('add-dev-name')?.value || '').trim();
+            const model = document.getElementById('add-dev-model')?.value || 'rp2040-zero';
+            try {
+                const r = await fetch('/api/devices/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, model })
+                });
+                const d = await r.json();
+                if (r.ok) {
+                    applyDevicesPayload(d);
+                    closeAddDeviceModal();
+                    showToast('Device added');
+                }
+            } catch {}
+        };
+
+        window.renameDevicePrompt = async function(deviceId) {
+            const dev = (devicesState.devices || []).find(x => x.id === deviceId);
+            if (!dev) return;
+            const next = await customPrompt('Rename Device', 'Enter a new name for this macropad:', dev.name);
+            if (!next || !next.trim() || next.trim() === dev.name) return;
+            try {
+                const r = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/update`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: next.trim() })
+                });
+                if (r.ok) {
+                    applyDevicesPayload(await r.json());
+                    showToast(`Renamed to ${next.trim()}`);
+                }
+            } catch {}
+        };
+
+        window.openDeviceSettingsModal = function(deviceId) {
+            const dev = (devicesState.devices || []).find(x => x.id === deviceId);
+            if (!dev) return;
+            document.getElementById('dev-set-id').value = dev.id;
+            document.getElementById('dev-set-title').textContent = dev.name;
+            document.getElementById('dev-set-sub').textContent = `${dev.model_name} · ${dev.connected ? 'Connected' : 'Disconnected'}`;
+            document.getElementById('dev-set-name').value = dev.name;
+            document.getElementById('dev-set-model').value = dev.model;
+            document.getElementById('dev-set-brightness').value = dev.brightness ?? 100;
+            document.getElementById('dev-set-brightness-val').textContent = `${dev.brightness ?? 100}%`;
+            document.getElementById('dev-set-rotation').value = String(dev.rotation || 1);
+            const connBtn = document.getElementById('dev-set-conn-btn');
+            if (connBtn) connBtn.textContent = dev.connected ? 'Disconnect' : 'Connect';
+            const delBtn = document.getElementById('dev-set-delete-btn');
+            if (delBtn) delBtn.style.display = (devicesState.devices || []).length > 1 ? 'inline-flex' : 'none';
+            document.getElementById('device-settings-modal').style.display = 'flex';
+        };
+        window.closeDeviceSettingsModal = function() {
+            const m = document.getElementById('device-settings-modal');
+            if (m) m.style.display = 'none';
+        };
+        window.saveDeviceSettingsModal = async function() {
+            const did = document.getElementById('dev-set-id').value;
+            const body = {
+                name: document.getElementById('dev-set-name').value.trim(),
+                model: document.getElementById('dev-set-model').value,
+                brightness: Number(document.getElementById('dev-set-brightness').value || 100),
+                rotation: Number(document.getElementById('dev-set-rotation').value || 1),
+            };
+            try {
+                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/update`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (r.ok) {
+                    applyDevicesPayload(await r.json());
+                    closeDeviceSettingsModal();
+                    showToast('Device settings saved');
+                }
+            } catch {}
+        };
+        window.calibrateSelectedModalDevice = async function() {
+            const did = document.getElementById('dev-set-id').value;
+            try {
+                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/calibrate`, { method: 'POST' });
+                const d = await r.json();
+                if (!r.ok) customAlert('Device Offline', d.message || 'Connect this device over USB first.');
+                else showToast(d.message);
+            } catch {}
+        };
+        window.toggleSelectedModalDeviceConn = async function() {
+            const did = document.getElementById('dev-set-id').value;
+            const dev = (devicesState.devices || []).find(x => x.id === did);
+            if (!dev) return;
+            const ep = dev.connected ? 'disconnect' : 'connect';
+            try {
+                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/${ep}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ port: 'AUTO' })
+                });
+                const d = await r.json();
+                if (r.ok) {
+                    applyDevicesPayload(d);
+                    openDeviceSettingsModal(did);
+                    showToast(dev.connected ? 'Disconnected' : 'Connected');
+                } else {
+                    customAlert('Connection', d.message || 'Could not reach device.');
+                }
+            } catch {}
+        };
+        window.deleteSelectedModalDevice = async function() {
+            const did = document.getElementById('dev-set-id').value;
+            const dev = (devicesState.devices || []).find(x => x.id === did);
+            if (!dev) return;
+            if (!await customConfirm('Remove Device', `Remove "${dev.name}" and its saved layouts?`)) return;
+            try {
+                const r = await fetch(`/api/devices/${encodeURIComponent(did)}`, { method: 'DELETE' });
+                const d = await r.json();
+                if (r.ok) {
+                    applyDevicesPayload(d);
+                    closeDeviceSettingsModal();
+                    showToast(`Removed ${dev.name}`);
+                } else {
+                    customAlert('Cannot Remove', d.message || 'Failed to remove device.');
+                }
+            } catch {}
+        };
+
+        window.openDeviceFirmware = function(deviceId) {
+            firmwareTargetDeviceId = deviceId || devicesState.active_device_id;
+            const dev = (devicesState.devices || []).find(x => x.id === firmwareTargetDeviceId);
+            if (dev) {
+                const bSel = document.getElementById('flasher-board-select');
+                if (bSel && dev.model) {
+                    bSel.value = dev.model;
+                    onFlasherBoardChange();
+                }
+            }
+            switchNavPage('Firmware Flasher');
+        };
+
+        function updateConsumerFirmwareView() {
+            const devs = devicesState.devices || [];
+            const dev = devs.find(x => x.id === (firmwareTargetDeviceId || devicesState.active_device_id)) || devs[0];
+            const nameEl = document.getElementById('fw-consumer-device-name');
+            const pillEl = document.getElementById('fw-consumer-status-pill');
+            const verEl = document.getElementById('fw-consumer-version-line');
+            const btnEl = document.getElementById('flasher-go-btn');
+            if (!dev || !nameEl || !pillEl || !verEl || !btnEl) return;
+
+            nameEl.textContent = `${dev.name} (${dev.model_name})`;
+            if (dev.fw_status === 'up_to_date') {
+                pillEl.textContent = '✓ Up to date';
+                pillEl.style.background = 'rgba(74,222,128,0.16)';
+                pillEl.style.color = '#4ade80';
+                verEl.textContent = `Installed firmware v${dev.fw_version} is the latest available version.`;
+                btnEl.textContent = 'Reinstall Firmware';
+            } else if (dev.fw_status === 'update_available') {
+                pillEl.textContent = '↑ Update available';
+                pillEl.style.background = 'rgba(251,191,36,0.18)';
+                pillEl.style.color = '#fbbf24';
+                verEl.textContent = `Version v${dev.latest_fw_version} is ready to install (currently on v${dev.fw_version}).`;
+                btnEl.textContent = 'Update Firmware';
+            } else if (dev.connected) {
+                pillEl.textContent = 'Ready to install';
+                pillEl.style.background = 'rgba(56,189,248,0.16)';
+                pillEl.style.color = '#38bdf8';
+                verEl.textContent = `Connected and ready to install Zandeck firmware v${dev.latest_fw_version}.`;
+                btnEl.textContent = 'Install Firmware';
+            } else {
+                pillEl.textContent = 'Not connected';
+                pillEl.style.background = 'rgba(148,163,184,0.16)';
+                pillEl.style.color = 'var(--muted)';
+                verEl.textContent = `Plug in your ${dev.model_name} via USB to install or update to firmware v${dev.latest_fw_version}.`;
+                btnEl.textContent = 'Install Firmware';
+            }
+        }
+
         // Boot
         initGrid();
         applySettings(appSettings);
         renderIconStudioControls();
         renderFlasherWiring();
         connectWS();
+        refreshDevicesList();
         refreshDiscordPage();
         refreshCustomIcons();
         refreshAddons();

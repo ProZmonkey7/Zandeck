@@ -4,7 +4,7 @@ Drop this file into your Zandeck `addons/` folder and click "Reload Folder".
 
 Turn macro keys into live script launchers, scheduled data feeds, progress-bar
 dashboards, and continuously streaming command monitors.
-Zero extra pip packages required — uses Python's standard library.
+Uses only stdlib/bundled packages - uses Python's standard library.
 """
 
 import base64
@@ -84,7 +84,7 @@ ADDON = {
     "author": "Zandeck",
     "description": (
         "Run local scripts & programs on demand, on a polling schedule, or as live "
-        "streaming feeds — turning keys into dynamic text, progress bars, and status tiles."
+        "streaming feeds - turning keys into dynamic text, progress bars, and status tiles."
     ),
     "color": "#f59e0b",
     "icons": {
@@ -960,7 +960,7 @@ def get_options(source: str) -> list:
         _load_tasks()
         with _STATE_LOCK:
             if not _TASKS:
-                return [{"value": "", "label": "No scripts saved — add one in Setup below"}]
+                return [{"value": "", "label": "No scripts saved - add one in Setup below"}]
             out = []
             for t in _TASKS.values():
                 live_tag = " · LIVE" if t["id"] in _STREAMS else ""
@@ -1081,7 +1081,7 @@ def execute(action_id: str, params: dict, ctx: dict):
     if action_id == "refresh_all":
         with _STATE_LOCK:
             _RESULTS.clear()
-        log("[Script Forge] Cleared cached outputs — all feeds will refresh on next poll.")
+        log("[Script Forge] Cleared cached outputs - all feeds will refresh on next poll.")
         return
 
     task = _resolve_task(str(params.get("task_id") or ""))

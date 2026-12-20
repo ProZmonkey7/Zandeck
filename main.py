@@ -145,7 +145,7 @@ _esp32_sync_queued = False
 _esp32_sync_force = False
 _esp32_sync_running = False
 
-# DISCORD CONFIG
+# Discord config
 discord_connected = False
 discord_last_error = ""
 discord_cmd_queue = queue.Queue()
@@ -166,7 +166,7 @@ DEFAULT_DISCORD_CLIENT_ID = ""
 DISCORD_REDIRECT_URI = "http://127.0.0.1"
 main_event_loop = None
 
-# RUNTIME MANAGERS & CACHES
+# Runtime managers and caches
 _autoclickers = {}
 _autoclicker_lock = threading.Lock()
 _widget_timers = {}
@@ -373,6 +373,261 @@ if not isinstance(PAD_DATA["settings"].get("custom_apps"), list):
     PAD_DATA["settings"]["custom_apps"] = []
 if not isinstance(PAD_DATA.get("custom_icons"), list):
     PAD_DATA["custom_icons"] = []
+
+
+DEVICE_CONNS: dict[str, dict] = {}
+_DEVICE_CONNS_LOCK = threading.RLock()
+
+
+def _get_latest_fw_version() -> str:
+    ini_path = os.path.join(BASE_DIR, "firmware", "platformio.ini")
+    try:
+        with open(ini_path, "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read()
+        m = re.search(r'ZANDECK_FW_VERSION=\\"([^"\\]+)\\"', txt)
+        if m:
+            return m.group(1).strip()
+    except Exception:
+        pass
+    return "1.0.0"
+
+
+LATEST_FW_VERSION = _get_latest_fw_version()
+
+
+def _parse_ver_tuple(v: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(v or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+
+
+def _map_board_name_to_model(board_name: str) -> str:
+    low = str(board_name or "").lower()
+    if "guition" in low or "jc4827" in low:
+        return "guition-43"
+    if "cyd" in low or "2432s028" in low:
+        return "esp32-cyd-28"
+    if "rp2040" in low or "pico" in low:
+        return "rp2040-zero"
+    if "wroom" in low:
+        return "esp32-wroom"
+    if "s2" in low:
+        return "esp32-s2"
+    if "s3" in low:
+        return "esp32-s3"
+    if low in esp32_bridge.BOARD_DEFS:
+        return low
+    return "rp2040-zero"
+
+
+def _find_model_3d_url(model_id: str) -> str:
+    candidates = [model_id]
+    if model_id == "esp32-s2":
+        candidates.append("esp32-s3")
+    for folder in ("models", "modals"):
+        models_dir = os.path.join(BASE_DIR, "static", folder)
+        for cid in candidates:
+            for ext in (".stl", ".glb", ".obj"):
+                fn = f"{cid}{ext}"
+                if os.path.isfile(os.path.join(models_dir, fn)):
+                    return f"/static/{folder}/{fn}"
+    case_stl = os.path.join(BASE_DIR, "case_3d", "zandeck_front_body.stl")
+    if os.path.isfile(case_stl):
+        return "/api/case/download/zandeck_front_body.stl"
+    return ""
+
+
+def _ensure_devices_initialized():
+    devices = PAD_DATA.get("devices")
+    if not isinstance(devices, dict) or not devices:
+        PAD_DATA["devices"] = {
+            "dev_primary": {
+                "id": "dev_primary",
+                "name": "Zandeck Pad",
+                "model": "rp2040-zero",
+                "port": "",
+                "brightness": int(PAD_DATA.get("settings", {}).get("brightness", 100)),
+                "rotation": int(PAD_DATA.get("settings", {}).get("esp32_rotation", 1)),
+                "profiles": PAD_DATA["profiles"],
+                "active_profile": PAD_DATA["active_profile"],
+            }
+        }
+        PAD_DATA["active_device_id"] = "dev_primary"
+    else:
+        for did, dev in list(devices.items()):
+            if not isinstance(dev, dict):
+                devices.pop(did, None)
+                continue
+            dev["id"] = str(did)
+            dev.setdefault("name", "Zandeck Pad")
+            if dev.get("model") not in esp32_bridge.BOARD_DEFS:
+                dev["model"] = "rp2040-zero"
+            dev.setdefault("port", "")
+            dev.setdefault("brightness", 100)
+            dev.setdefault("rotation", 1)
+            if not isinstance(dev.get("profiles"), dict) or not dev["profiles"]:
+                dev["profiles"] = {"Default Profile": {}}
+            if dev.get("active_profile") not in dev["profiles"]:
+                dev["active_profile"] = next(iter(dev["profiles"].keys()))
+        if not devices:
+            PAD_DATA["devices"] = {
+                "dev_primary": {
+                    "id": "dev_primary",
+                    "name": "Zandeck Pad",
+                    "model": "rp2040-zero",
+                    "port": "",
+                    "brightness": 100,
+                    "rotation": 1,
+                    "profiles": PAD_DATA["profiles"],
+                    "active_profile": PAD_DATA["active_profile"],
+                }
+            }
+        active_did = PAD_DATA.get("active_device_id")
+        if active_did not in PAD_DATA["devices"]:
+            active_did = next(iter(PAD_DATA["devices"].keys()))
+            PAD_DATA["active_device_id"] = active_did
+        active_dev = PAD_DATA["devices"][active_did]
+        active_dev["profiles"] = PAD_DATA["profiles"]
+        active_dev["active_profile"] = PAD_DATA["active_profile"]
+
+
+def _sync_active_device_snapshot():
+    active_did = PAD_DATA.get("active_device_id")
+    dev = (PAD_DATA.get("devices") or {}).get(active_did)
+    if isinstance(dev, dict):
+        dev["profiles"] = PAD_DATA["profiles"]
+        dev["active_profile"] = PAD_DATA["active_profile"]
+        dev["brightness"] = int(PAD_DATA.get("settings", {}).get("brightness", dev.get("brightness", 100)))
+        dev["rotation"] = int(PAD_DATA.get("settings", {}).get("esp32_rotation", dev.get("rotation", 1)))
+
+
+def _resolve_device_for_port(port: str, board_info: dict | None = None) -> str:
+    devices = PAD_DATA.setdefault("devices", {})
+    inferred_model = _map_board_name_to_model((board_info or {}).get("board", "")) if board_info else ""
+    for did, dev in devices.items():
+        if dev.get("port") and dev["port"].upper() == port.upper():
+            if inferred_model:
+                dev["model"] = inferred_model
+            return did
+    active_did = PAD_DATA.get("active_device_id")
+    if active_did in devices:
+        with _DEVICE_CONNS_LOCK:
+            already_conn = active_did in DEVICE_CONNS and DEVICE_CONNS[active_did].get("port", "").upper() != port.upper()
+        if not already_conn and not devices[active_did].get("port"):
+            devices[active_did]["port"] = port
+            if inferred_model:
+                devices[active_did]["model"] = inferred_model
+            return active_did
+    with _DEVICE_CONNS_LOCK:
+        connected_ids = set(DEVICE_CONNS.keys())
+    for did, dev in devices.items():
+        if did not in connected_ids and (not dev.get("port") or (inferred_model and dev.get("model") == inferred_model)):
+            dev["port"] = port
+            if inferred_model:
+                dev["model"] = inferred_model
+            return did
+    idx = len(devices) + 1
+    new_id = f"dev_{int(time.time()) % 100000}_{idx}"
+    model = inferred_model or "rp2040-zero"
+    bname = (esp32_bridge.BOARD_DEFS.get(model) or {}).get("name", "Zandeck Pad")
+    devices[new_id] = {
+        "id": new_id,
+        "name": f"{bname} #{idx}",
+        "model": model,
+        "port": port,
+        "brightness": 100,
+        "rotation": int((board_info or {}).get("rot", 1)),
+        "profiles": {"Default Profile": {}},
+        "active_profile": "Default Profile",
+    }
+    save_config(PAD_DATA)
+    return new_id
+
+
+def serialize_devices() -> dict:
+    _sync_active_device_snapshot()
+    devices_map = PAD_DATA.get("devices") or {}
+    active_did = PAD_DATA.get("active_device_id") or (next(iter(devices_map.keys())) if devices_map else "")
+    latest_tuple = _parse_ver_tuple(LATEST_FW_VERSION)
+
+    with _DEVICE_CONNS_LOCK:
+        conns_snap = {
+            did: {
+                "port": c.get("port", ""),
+                "connected": bool(c.get("ser") and getattr(c["ser"], "is_open", False)),
+                "board_info": dict(c.get("board_info") or {}),
+            }
+            for did, c in DEVICE_CONNS.items()
+        }
+
+    primary_connected = bool(active_serial and getattr(active_serial, "is_open", False))
+    if primary_connected and active_serial_port:
+        mapped = any(c["connected"] and c["port"].upper() == active_serial_port.upper() for c in conns_snap.values())
+        if not mapped and active_did in devices_map:
+            conns_snap[active_did] = {
+                "port": active_serial_port,
+                "connected": True,
+                "board_info": dict(ESP32_SYNC.connected_board_info or {}),
+            }
+
+    items = []
+    connected_count = 0
+    for did, dev in devices_map.items():
+        cinfo = conns_snap.get(did) or {}
+        is_conn = bool(cinfo.get("connected"))
+        if is_conn:
+            connected_count += 1
+        binfo = cinfo.get("board_info") or {}
+        fw_ver = str(binfo.get("ver") or "").strip()
+        if not is_conn:
+            fw_status = "disconnected"
+        elif not fw_ver:
+            fw_status = "unknown"
+        elif _parse_ver_tuple(fw_ver) < latest_tuple:
+            fw_status = "update_available"
+        else:
+            fw_status = "up_to_date"
+        model_id = dev.get("model") if dev.get("model") in esp32_bridge.BOARD_DEFS else "rp2040-zero"
+        bdef = esp32_bridge.BOARD_DEFS.get(model_id, {})
+        profs = dev.get("profiles") if isinstance(dev.get("profiles"), dict) else {}
+        items.append({
+            "id": did,
+            "name": str(dev.get("name") or "Zandeck Pad"),
+            "model": model_id,
+            "model_name": bdef.get("name", model_id),
+            "model_subtitle": bdef.get("subtitle", ""),
+            "connected": is_conn,
+            "port": cinfo.get("port") or dev.get("port") or "",
+            "fw_version": fw_ver,
+            "latest_fw_version": LATEST_FW_VERSION,
+            "fw_status": fw_status,
+            "brightness": int(dev.get("brightness", 100)),
+            "rotation": int(dev.get("rotation", 1)),
+            "active_profile": str(dev.get("active_profile") or "Default Profile"),
+            "profile_count": len(profs),
+            "is_active": (did == active_did),
+            "board_info": binfo,
+            "model_3d_url": _find_model_3d_url(model_id),
+        })
+
+    available_models = [
+        {
+            "id": mid,
+            "name": bdef.get("name", mid),
+            "subtitle": bdef.get("subtitle", ""),
+            "model_3d_url": _find_model_3d_url(mid),
+        }
+        for mid, bdef in esp32_bridge.BOARD_DEFS.items()
+    ]
+    return {
+        "active_device_id": active_did,
+        "latest_fw_version": LATEST_FW_VERSION,
+        "connected_count": connected_count,
+        "devices": items,
+        "available_models": available_models,
+    }
+
+
+_ensure_devices_initialized()
 save_config(PAD_DATA)
 
 
@@ -517,7 +772,11 @@ def _require_bridge_token(request: Request):
     return None
 
 
-# BROADCAST HELPERS
+# Broadcast helpers
+async def broadcast_devices():
+    await _broadcast_ws_json({"type": "devices_update", **serialize_devices()})
+
+
 async def _run_esp32_sync_worker():
     global _esp32_sync_queued, _esp32_sync_force, _esp32_sync_running
     try:
@@ -525,12 +784,30 @@ async def _run_esp32_sync_worker():
             force = _esp32_sync_force
             _esp32_sync_queued = False
             _esp32_sync_force = False
+            _sync_active_device_snapshot()
             ser = active_serial
             if ser and ser.is_open:
                 active = PAD_DATA.get("active_profile", "Default Profile")
                 slots_snapshot = copy.deepcopy(PAD_DATA["profiles"].get(active, {}))
                 settings_snapshot = _effective_esp32_settings()
                 await asyncio.to_thread(ESP32_SYNC.sync_layout, ser, slots_snapshot, settings_snapshot, force)
+            with _DEVICE_CONNS_LOCK:
+                extra_conns = list(DEVICE_CONNS.items())
+            for did, cinfo in extra_conns:
+                cser = cinfo.get("ser")
+                if not (cser and getattr(cser, "is_open", False)):
+                    continue
+                if cser is ser:
+                    continue
+                dev = (PAD_DATA.get("devices") or {}).get(did)
+                if not isinstance(dev, dict):
+                    continue
+                d_prof = dev.get("active_profile") or "Default Profile"
+                d_slots = copy.deepcopy((dev.get("profiles") or {}).get(d_prof, {}))
+                d_settings = dict(_effective_esp32_settings())
+                d_settings["brightness"] = int(dev.get("brightness", 100))
+                d_settings["esp32_rotation"] = int(dev.get("rotation", 1))
+                await asyncio.to_thread(cinfo["sync"].sync_layout, cser, d_slots, d_settings, force)
             if not _esp32_sync_queued:
                 break
     finally:
@@ -539,7 +816,10 @@ async def _run_esp32_sync_worker():
 
 def schedule_esp32_sync(force: bool = False):
     global _esp32_sync_queued, _esp32_sync_force, _esp32_sync_running
-    if not (active_serial and active_serial.is_open):
+    has_extra = False
+    with _DEVICE_CONNS_LOCK:
+        has_extra = any(c.get("ser") and getattr(c["ser"], "is_open", False) for c in DEVICE_CONNS.values())
+    if not ((active_serial and active_serial.is_open) or has_extra):
         return
     if force:
         _esp32_sync_force = True
@@ -2382,9 +2662,12 @@ async def _handle_esp32_serial_line(line: str):
                     "rot": pkt.get("rot", 1),
                     "cache": int(pkt.get("cache") or 0),
                 }
+                if active_serial_port:
+                    _resolve_device_for_port(active_serial_port, ESP32_SYNC.connected_board_info)
                 await broadcast_serial_status(
                     "connected", port=active_serial_port, board_info=ESP32_SYNC.connected_board_info
                 )
+                await broadcast_devices()
                 schedule_esp32_sync(force=True)
                 await broadcast_serial_data(
                     f"[Pad Ready] {pkt.get('board', 'ESP32')} v{pkt.get('ver', '1.0')} | {pkt.get('drv', 'ILI9488')} | {pkt.get('w', 480)}x{pkt.get('h', 320)} | rot={pkt.get('rot', 1)}\n"
@@ -2462,7 +2745,8 @@ async def serial_loop():
                     rx_buf = ""
                     _serial_probe_backoff.clear()
                     await broadcast_serial_status("disconnected")
-                    await broadcast_serial_data("[USB] Macro pad disconnected — waiting to auto-reconnect...\n")
+                    await broadcast_devices()
+                    await broadcast_serial_data("[USB] Macro pad disconnected - waiting to auto-reconnect...\n")
             else:
                 rx_buf = ""
                 if not FLASHER.busy and (now - last_probe_ts) >= 1.2:
@@ -2482,12 +2766,79 @@ async def serial_loop():
                         ok, port, info = await asyncio.to_thread(_probe_and_connect_serial_sync)
                         if ok:
                             last_hb_ts = time.monotonic()
+                            _resolve_device_for_port(port, info or None)
                             await broadcast_serial_status(
                                 "connected", port=port, board_info=info or None
                             )
+                            await broadcast_devices()
                             board_name = (info or {}).get("board", "Zandeck Pad")
                             await broadcast_serial_data(f"[Auto-Connect] Connected to {board_name} on {port}\n")
                             schedule_esp32_sync(force=True)
+
+            with _DEVICE_CONNS_LOCK:
+                sec_items = list(DEVICE_CONNS.items())
+            for did, cinfo in sec_items:
+                cser = cinfo.get("ser")
+                if not cser or not getattr(cser, "is_open", False):
+                    continue
+                try:
+                    cwait = cser.in_waiting
+                    if cwait > 0:
+                        raw_b = await asyncio.to_thread(cser.read, cwait)
+                        cinfo["rx_buf"] = cinfo.get("rx_buf", "") + raw_b.decode("utf-8", errors="ignore")
+                        while "\n" in cinfo["rx_buf"]:
+                            ln, cinfo["rx_buf"] = cinfo["rx_buf"].split("\n", 1)
+                            s_ln = ln.strip()
+                            if s_ln.startswith("{") and s_ln.endswith("}"):
+                                try:
+                                    spkt = json.loads(s_ln)
+                                    st = spkt.get("t")
+                                    if st == "ready":
+                                        cinfo["board_info"] = {
+                                            "board": spkt.get("board", "Zandeck Pad"),
+                                            "drv": spkt.get("drv", "ILI9488"),
+                                            "ver": spkt.get("ver", "1.0"),
+                                            "w": spkt.get("w", 480),
+                                            "h": spkt.get("h", 320),
+                                            "rot": spkt.get("rot", 1),
+                                            "cache": int(spkt.get("cache") or 0),
+                                        }
+                                        dev = (PAD_DATA.get("devices") or {}).get(did)
+                                        if isinstance(dev, dict):
+                                            dev["model"] = _map_board_name_to_model(cinfo["board_info"]["board"])
+                                        await broadcast_devices()
+                                        schedule_esp32_sync(force=True)
+                                    elif st == "down":
+                                        sid = str(spkt.get("s") or "")
+                                        dev = (PAD_DATA.get("devices") or {}).get(did)
+                                        if sid and isinstance(dev, dict):
+                                            d_prof = dev.get("active_profile") or "Default Profile"
+                                            d_slots = (dev.get("profiles") or {}).get(d_prof, {})
+                                            slot_cfg = d_slots.get(sid)
+                                            if isinstance(slot_cfg, dict) and slot_cfg.get("action"):
+                                                asyncio.create_task(execute_action(
+                                                    slot_cfg["action"],
+                                                    slot_cfg.get("args", []),
+                                                    slot_id=sid,
+                                                    profile_name=d_prof,
+                                                ))
+                                except Exception:
+                                    pass
+                        if len(cinfo.get("rx_buf", "")) > 4096:
+                            cinfo["rx_buf"] = ""
+                    if now - float(cinfo.get("last_hb", 0.0)) >= 2.0:
+                        cinfo["last_hb"] = now
+                        ok_hb = await asyncio.to_thread(cinfo["sync"].send_command, cser, {"t": "hb"})
+                        if not ok_hb:
+                            raise IOError("Secondary heartbeat failed")
+                except Exception:
+                    with _DEVICE_CONNS_LOCK:
+                        DEVICE_CONNS.pop(did, None)
+                    try:
+                        cser.close()
+                    except Exception:
+                        pass
+                    await broadcast_devices()
         except Exception as e:
             print(f"[SerialLoop] Error: {e}")
         await asyncio.sleep(0.015)
@@ -4083,7 +4434,7 @@ async def delete_custom_icon(icon_id: str):
     return {"status": "success"}
 
 
-# GENERIC ADD-ON ENGINE
+# Add-on engine
 _DEFAULT_ADDON_TEMPLATE = '''"""
 Zandeck Starter Add-On Template
 Rename (remove leading underscore, e.g. my_app.py), place in addons/, and click Reload Add-Ons.
@@ -4181,7 +4532,7 @@ def _sanitize_addon_image_uri(raw_uri: str) -> str:
 
 
 def _get_addon_data_dir(addon_id: str) -> str:
-    """Strictly confine per-addon persistent storage inside addons/.data/<addon_id>/."""
+    """Keep per-addon persistent storage inside addons/.data/<addon_id>/."""
     aid = str(addon_id or "").strip().lower()
     if not _SAFE_ADDON_ID_RE.match(aid):
         return ""
@@ -4251,7 +4602,7 @@ def _build_addon_ctx(slot_id=None, profile_name=None, addon_id=None, segment=Non
                     slot_obj["bg_opacity"] = max(0, min(100, int(opacity)))
                 except (TypeError, ValueError):
                     pass
-            save_config()
+            save_config(PAD_DATA)
             if main_event_loop:
                 asyncio.run_coroutine_threadsafe(broadcast_state(), main_event_loop)
 
@@ -4280,7 +4631,7 @@ def _build_addon_ctx(slot_id=None, profile_name=None, addon_id=None, segment=Non
             except (TypeError, ValueError):
                 pass
         if changed:
-            save_config()
+            save_config(PAD_DATA)
             if main_event_loop:
                 asyncio.run_coroutine_threadsafe(broadcast_settings(), main_event_loop)
 
@@ -4795,6 +5146,242 @@ def _flasher_reconnect_cb(port: str):
     if ok and main_event_loop and main_event_loop.is_running():
         asyncio.run_coroutine_threadsafe(broadcast_serial_status("connected", port=port), main_event_loop)
         main_event_loop.call_soon_threadsafe(schedule_esp32_sync, True)
+
+
+@app.get("/api/devices")
+async def api_devices_list():
+    return serialize_devices()
+
+
+@app.post("/api/devices/select")
+async def api_devices_select(request: Request):
+    body = await request.json()
+    did = str(body.get("device_id") or "").strip()
+    devices = PAD_DATA.get("devices") or {}
+    if did not in devices:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Device not found."})
+    _sync_active_device_snapshot()
+    PAD_DATA["active_device_id"] = did
+    dev = devices[did]
+    if not isinstance(dev.get("profiles"), dict) or not dev["profiles"]:
+        dev["profiles"] = {"Default Profile": {}}
+    if dev.get("active_profile") not in dev["profiles"]:
+        dev["active_profile"] = next(iter(dev["profiles"].keys()))
+    PAD_DATA["profiles"] = dev["profiles"]
+    PAD_DATA["active_profile"] = dev["active_profile"]
+    PAD_DATA.setdefault("settings", {})["brightness"] = int(dev.get("brightness", 100))
+    PAD_DATA["settings"]["esp32_rotation"] = int(dev.get("rotation", 1))
+    save_config(PAD_DATA)
+    await broadcast_state()
+    await broadcast_settings()
+    await broadcast_devices()
+    return {"ok": True, **serialize_devices()}
+
+
+@app.post("/api/devices/add")
+async def api_devices_add(request: Request):
+    body = await request.json()
+    name = str(body.get("name") or "").strip()[:48] or f"Zandeck Pad {len(PAD_DATA.get('devices') or {}) + 1}"
+    model = str(body.get("model") or "rp2040-zero").strip()
+    if model not in esp32_bridge.BOARD_DEFS:
+        model = "rp2040-zero"
+    port = str(body.get("port") or "").strip()
+    devices = PAD_DATA.setdefault("devices", {})
+    did = f"dev_{int(time.time() * 1000) % 1000000}_{len(devices) + 1}"
+    devices[did] = {
+        "id": did,
+        "name": name,
+        "model": model,
+        "port": port,
+        "brightness": 100,
+        "rotation": 1,
+        "profiles": {"Default Profile": {}},
+        "active_profile": "Default Profile",
+    }
+    save_config(PAD_DATA)
+    await broadcast_devices()
+    return {"ok": True, "device_id": did, **serialize_devices()}
+
+
+@app.post("/api/devices/{device_id}/update")
+async def api_devices_update(device_id: str, request: Request):
+    devices = PAD_DATA.get("devices") or {}
+    dev = devices.get(device_id)
+    if not isinstance(dev, dict):
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Device not found."})
+    body = await request.json()
+    if "name" in body:
+        new_name = str(body.get("name") or "").strip()[:48]
+        if new_name:
+            dev["name"] = new_name
+    if "model" in body:
+        m = str(body.get("model") or "").strip()
+        if m in esp32_bridge.BOARD_DEFS:
+            dev["model"] = m
+    if "port" in body:
+        dev["port"] = str(body.get("port") or "").strip()[:32]
+    if "brightness" in body:
+        try:
+            br = max(10, min(100, int(body["brightness"])))
+            dev["brightness"] = br
+            if device_id == PAD_DATA.get("active_device_id"):
+                PAD_DATA.setdefault("settings", {})["brightness"] = br
+                await broadcast_settings()
+        except (TypeError, ValueError):
+            pass
+    if "rotation" in body:
+        try:
+            rot = 3 if int(body["rotation"]) == 3 else 1
+            dev["rotation"] = rot
+            if device_id == PAD_DATA.get("active_device_id"):
+                PAD_DATA.setdefault("settings", {})["esp32_rotation"] = rot
+            target_ser = None
+            with _DEVICE_CONNS_LOCK:
+                c = DEVICE_CONNS.get(device_id)
+                if c and c.get("ser") and getattr(c["ser"], "is_open", False):
+                    target_ser = c["ser"]
+            if target_ser is None and device_id == PAD_DATA.get("active_device_id") and active_serial and active_serial.is_open:
+                target_ser = active_serial
+            if target_ser:
+                await asyncio.to_thread(ESP32_SYNC.send_command, target_ser, {"t": "rot", "v": rot})
+        except (TypeError, ValueError):
+            pass
+    save_config(PAD_DATA)
+    schedule_esp32_sync(force=False)
+    await broadcast_devices()
+    return {"ok": True, **serialize_devices()}
+
+
+@app.post("/api/devices/{device_id}/connect")
+async def api_devices_connect(device_id: str, request: Request):
+    devices = PAD_DATA.get("devices") or {}
+    dev = devices.get(device_id)
+    if not isinstance(dev, dict):
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Device not found."})
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    port = str(body.get("port") or dev.get("port") or "").strip()
+    if not port or port.upper() == "AUTO":
+        ok, found_port, binfo = await asyncio.to_thread(_probe_and_connect_serial_sync)
+        if not ok:
+            return JSONResponse(status_code=400, content={"ok": False, "message": "No Zandeck device detected over USB."})
+        dev["port"] = found_port
+        if binfo and binfo.get("board"):
+            dev["model"] = _map_board_name_to_model(binfo["board"])
+        save_config(PAD_DATA)
+        await broadcast_serial_status("connected", port=found_port, board_info=binfo)
+        await broadcast_devices()
+        schedule_esp32_sync(force=True)
+        return {"ok": True, "port": found_port, **serialize_devices()}
+
+    if device_id == PAD_DATA.get("active_device_id"):
+        ok, err = await asyncio.to_thread(_connect_serial_sync, port)
+        if not ok:
+            return JSONResponse(status_code=400, content={"ok": False, "message": f"Could not connect: {err}"})
+        dev["port"] = port
+        save_config(PAD_DATA)
+        await broadcast_serial_status("connected", port=port)
+        await broadcast_devices()
+        schedule_esp32_sync(force=True)
+        return {"ok": True, "port": port, **serialize_devices()}
+    else:
+        def _open_extra():
+            ser = serial.Serial(port, esp32_bridge.ESP32_SERIAL_BAUD, timeout=0, write_timeout=2.5)
+            try:
+                ser.dtr = True
+                ser.rts = False
+            except Exception:
+                pass
+            time.sleep(0.05)
+            sync_inst = esp32_bridge.Esp32DeckSync(BASE_DIR, DATA_DIR)
+            sync_inst.send_command(ser, {"t": "hello"})
+            with _DEVICE_CONNS_LOCK:
+                old = DEVICE_CONNS.pop(device_id, None)
+                if old and old.get("ser") and getattr(old["ser"], "is_open", False):
+                    try:
+                        old["ser"].close()
+                    except Exception:
+                        pass
+                DEVICE_CONNS[device_id] = {
+                    "ser": ser,
+                    "port": port,
+                    "sync": sync_inst,
+                    "board_info": {},
+                    "rx_buf": "",
+                    "last_hb": time.monotonic(),
+                }
+        try:
+            await asyncio.to_thread(_open_extra)
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"ok": False, "message": f"Could not connect on {port}: {e}"})
+        dev["port"] = port
+        save_config(PAD_DATA)
+        await broadcast_devices()
+        schedule_esp32_sync(force=True)
+        return {"ok": True, "port": port, **serialize_devices()}
+
+
+@app.post("/api/devices/{device_id}/disconnect")
+async def api_devices_disconnect(device_id: str):
+    global _manual_serial_disconnect
+    with _DEVICE_CONNS_LOCK:
+        old = DEVICE_CONNS.pop(device_id, None)
+    if old and old.get("ser") and getattr(old["ser"], "is_open", False):
+        try:
+            old["sync"].send_command(old["ser"], {"t": "bye"})
+            old["ser"].close()
+        except Exception:
+            pass
+    if device_id == PAD_DATA.get("active_device_id"):
+        _manual_serial_disconnect = True
+        await asyncio.to_thread(_disconnect_serial_sync)
+        await broadcast_serial_status("disconnected")
+    await broadcast_devices()
+    return {"ok": True, **serialize_devices()}
+
+
+@app.post("/api/devices/{device_id}/calibrate")
+async def api_devices_calibrate(device_id: str):
+    target_ser = None
+    with _DEVICE_CONNS_LOCK:
+        c = DEVICE_CONNS.get(device_id)
+        if c and c.get("ser") and getattr(c["ser"], "is_open", False):
+            target_ser = c["ser"]
+    if target_ser is None and device_id == PAD_DATA.get("active_device_id") and active_serial and active_serial.is_open:
+        target_ser = active_serial
+    if not target_ser:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Connect this device over USB first."})
+    ok = await asyncio.to_thread(ESP32_SYNC.send_command, target_ser, {"t": "cal"})
+    return {"ok": ok, "message": "Tap the 4 corner targets on your device screen to calibrate touch." if ok else "Failed to start calibration."}
+
+
+@app.delete("/api/devices/{device_id}")
+async def api_devices_delete(device_id: str):
+    devices = PAD_DATA.get("devices") or {}
+    if device_id not in devices:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Device not found."})
+    if len(devices) <= 1:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "You must keep at least one device."})
+    with _DEVICE_CONNS_LOCK:
+        old = DEVICE_CONNS.pop(device_id, None)
+    if old and old.get("ser") and getattr(old["ser"], "is_open", False):
+        try:
+            old["ser"].close()
+        except Exception:
+            pass
+    devices.pop(device_id, None)
+    if PAD_DATA.get("active_device_id") == device_id:
+        next_did = next(iter(devices.keys()))
+        PAD_DATA["active_device_id"] = next_did
+        dev = devices[next_did]
+        PAD_DATA["profiles"] = dev["profiles"]
+        PAD_DATA["active_profile"] = dev["active_profile"]
+    save_config(PAD_DATA)
+    await broadcast_state()
+    await broadcast_devices()
+    return {"ok": True, **serialize_devices()}
 
 
 @app.get("/api/flasher/status")

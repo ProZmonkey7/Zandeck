@@ -13,10 +13,10 @@ Desktop studio app and touchscreen firmware for DIY macro pads (**ESP32** & **RP
 ## Features
 - **Desktop Studio & Web Simulator**: 5×3 drag-and-drop macro pad editor with live preview, multiple profiles, 12 built-in themes, and icon packs.
 - **Glass Mode & Custom Wallpapers**: Full-screen deck wallpapers with adjustable button translucency, frosted blur, and per-button backgrounds synced to both Studio and the physical pad.
-- **Multi-Slot Touch Strips (`col_span` 2–5)**: Span adjacent keys into a seamless bar for per-app Windows volume mixing, system telemetry, Steam Now Playing & library browsing, media controls, battery levels, 3D printer status, or server monitors.
+- **Multi-Slot Touch Strips (`col_span` 2–5)**: Span adjacent keys into a single bar for per-app Windows volume mixing, system telemetry, Steam Now Playing & library browsing, media controls, battery levels, 3D printer status, or server monitors.
 - **Firmware Included**: Source code for **RP2040-Zero**, **ESP32-S3**, **ESP32-S2**, and **ESP32-WROOM-32** touchscreen pads (`firmware/`), flashable directly from the app's **Flasher** tab.
 - **14 Built-In Add-Ons** (each with its own starter Example Layout):
-  - **Steam Hub**, **Touch Strip Pro**, **Volt Watch**, **Google TV**, **Roku Pro**, **Print Forge**, **Berry Ops**, **Rack Pulse**, **Server Deck**, **Script Forge**, **Smart Hub**, **HypeBoard SFX**, **Voice Relay**, and **Modrinth** — see the [User Guide](docs/USER_GUIDE.md) for details.
+  - **Steam Hub**, **Touch Strip Pro**, **Volt Watch**, **Google TV**, **Roku Pro**, **Print Forge**, **Berry Ops**, **Rack Pulse**, **Server Deck**, **Script Forge**, **Smart Hub**, **HypeBoard SFX**, **Voice Relay**, and **Modrinth** - see the [User Guide](docs/USER_GUIDE.md) for details.
 - **Python Add-On System**: Drop a `.py` file into `addons/` (or use **+ Install .py Add-On**) and click **Reload Folder**. See the [Add-On Development Guide](docs/ADDON_DEVELOPMENT.md) and [`addons/_addon_template.py`](addons/_addon_template.py).
 - **Windows Installer**: Single-file installer (`Zandeck-Setup.exe`) and uninstaller with optional preservation of pad layouts and Discord settings.
 
@@ -54,4 +54,4 @@ Output is written to `installer_out\Zandeck-Setup.exe`.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT - see [`LICENSE`](LICENSE).

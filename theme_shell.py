@@ -4,8 +4,8 @@ theme_shell.py - Shared 12-Theme Native PyQt6 Shell for Zandeck Installer & Unin
 Design goals:
 - Zero WA_TranslucentBackground + QGraphicsDropShadowEffect bugs on Windows
   (uses native opaque frameless window + Windows 11 DWM rounded corners & shadow
-  so hover highlights, checkboxes, and progress bars repaint instantaneously).
-- Crisp custom OptionRowWidget that never squishes text and never strips '&' mnemonics.
+  so hover highlights, checkboxes, and progress bars repaint immediately).
+- Custom OptionRowWidget that avoids text clipping and keeps '&' characters.
 - Exact 12-theme color parity with static/config.html.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
 
 APP_VERSION = "1.0.0"
 
-# Exact mirror of the 12 curated Zandeck Studio themes in static/config.html
+# Matches the theme palettes in static/config.html
 THEMES: dict[str, dict[str, str]] = {
     "espresso": {
         "name": "Warm Espresso",
@@ -432,7 +432,7 @@ class TitleBarFrame(QFrame):
 
         tb.addStretch(1)
 
-        self.min_btn = QPushButton("—")
+        self.min_btn = QPushButton("-")
         self.min_btn.setObjectName("winBtn")
         self.min_btn.setFixedSize(32, 28)
         self.min_btn.setCursor(Qt.CursorShape.PointingHandCursor)

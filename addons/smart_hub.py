@@ -8,7 +8,7 @@ switches, sensors, climate thermostats, scenes, scripts, covers, locks, media
 players) with live state tiles, custom label templates, full service calling,
 and repeatable dimmer/thermostat dial controls.
 
-Zero extra pip packages required — uses Python stdlib + `requests`.
+Uses only stdlib/bundled packages - uses Python stdlib + `requests`.
 """
 
 import ipaddress

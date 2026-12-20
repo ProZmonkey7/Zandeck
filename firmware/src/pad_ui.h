@@ -2,21 +2,40 @@
 #include <Arduino.h>
 #include "board_pins.h"
 
-// Zandeck 5x3 Pad UI Renderer - Exact Match to pad.html (480x320 Landscape)
+#if defined(ZANDECK_BOARD_GUITION43)
+static constexpr int SCREEN_W = 480;
+static constexpr int SCREEN_H = 272;
+static constexpr int PAD_X    = 9;
+static constexpr int PAD_Y    = 10;
+static constexpr int GAP_X    = 8;
+static constexpr int GAP_Y    = 6;
+static constexpr int TILE_W   = 86;
+static constexpr int TILE_H   = 80;
+static constexpr int TILE_R   = 11;
+#elif defined(ZANDECK_BOARD_CYD28)
+static constexpr int SCREEN_W = 320;
+static constexpr int SCREEN_H = 240;
+static constexpr int PAD_X    = 5;
+static constexpr int PAD_Y    = 7;
+static constexpr int GAP_X    = 5;
+static constexpr int GAP_Y    = 5;
+static constexpr int TILE_W   = 58;
+static constexpr int TILE_H   = 72;
+static constexpr int TILE_R   = 9;
+#else
 static constexpr int SCREEN_W = 480;
 static constexpr int SCREEN_H = 320;
+static constexpr int PAD_X    = 9;
+static constexpr int PAD_Y    = 11;
+static constexpr int GAP_X    = 8;
+static constexpr int GAP_Y    = 8;
+static constexpr int TILE_W   = 86;
+static constexpr int TILE_H   = 94;
+static constexpr int TILE_R   = 12;
+#endif
 static constexpr int GRID_COLS = 5;
 static constexpr int GRID_ROWS = 3;
 static constexpr int SLOT_COUNT = 15;
-
-// Exact 5x3 grid math: 9 + 5*86 + 4*8 + 9 = 480, 11 + 3*94 + 2*8 + 11 = 320
-static constexpr int PAD_X   = 9;
-static constexpr int PAD_Y   = 11;
-static constexpr int GAP_X   = 8;
-static constexpr int GAP_Y   = 8;
-static constexpr int TILE_W  = 86;
-static constexpr int TILE_H  = 94;
-static constexpr int TILE_R  = 12;
 
 static constexpr size_t MAX_SLOT_JPG = 6144;
 static constexpr int    ICON_CACHE_CAP = 48;
@@ -238,7 +257,7 @@ inline String normalizeRichLabel(const String& raw) {
       uint8_t c3 = (uint8_t)raw[i + 2];
       if (c2 == 0x86 && c3 == 0x93) out += SYM_DOWN;      // ↓ (U+2193)
       else if (c2 == 0x86 && c3 == 0x91) out += SYM_UP;   // ↑ (U+2191)
-      else if (c2 == 0x80 && (c3 == 0x93 || c3 == 0x94)) out += '-'; // – / —
+      else if (c2 == 0x80 && (c3 == 0x93 || c3 == 0x94)) out += '-'; // – / -
       else if (c2 == 0x80 && (c3 == 0x98 || c3 == 0x99)) out += '\'';
       else if (c2 == 0x80 && (c3 == 0x9C || c3 == 0x9D)) out += '"';
       else if (c2 == 0x80 && c3 == 0xA6) out += "...";    // …

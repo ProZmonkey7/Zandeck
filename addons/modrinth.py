@@ -1,7 +1,7 @@
 """
 Zandeck Add-On: Modrinth App Integration
 Drop this file into your Zandeck `addons/` folder and click "Reload Add-Ons".
-Zero extra pip packages required — uses Python stdlib + psutil/requests already in Zandeck.
+Uses only stdlib/bundled packages - uses Python stdlib + psutil/requests already in Zandeck.
 """
 
 from datetime import datetime
@@ -370,7 +370,7 @@ def _get_profiles_root() -> str:
 
 
 def _resolve_profile_dir(profile_folder: str) -> str:
-    """Strictly confine profile directory resolution inside Modrinth's profiles/ root."""
+    """Keep profile directory resolution inside Modrinth's profiles/ root."""
     if not profile_folder or "/" in profile_folder or "\\" in profile_folder or ".." in profile_folder:
         return ""
     root = _get_profiles_root()
@@ -784,7 +784,7 @@ def execute(action_id: str, params: dict, ctx: dict):
             root = _get_profiles_root()
             if root and os.path.isdir(root):
                 _open_folder_native(root)
-                log("[Modrinth] Profile not selected — opened profiles root")
+                log("[Modrinth] Profile not selected - opened profiles root")
             else:
                 log("[Modrinth] Modrinth profiles folder not found")
             return
@@ -873,7 +873,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         if bool(params.get("safety_guard", True)):
             gkey = f"kill_mc::{ctx.get('slot_id', '')}"
             if not _check_kill_guard(gkey, ctx):
-                log("[Modrinth] Safety Guard armed for Kill MC — press again within 5s to confirm.")
+                log("[Modrinth] Safety Guard armed for Kill MC - press again within 5s to confirm.")
                 return
         running = _find_running_modrinth_mc()
         if not running:

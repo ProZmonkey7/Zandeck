@@ -1,12 +1,12 @@
 """Zandeck Add-On: Steam Hub
-Seamless Steam library launcher, live status monitor, achievement tracker,
+Steam library launcher, live status monitor, achievement tracker,
 and multi-key Touch Bars built natively for Zandeck.
 
 Drop this file into your Zandeck `addons/` folder (or install via Add-Ons ->
 + Install .py Add-On) and click "Reload Folder".
 
 Uses only Python stdlib + Zandeck-bundled libraries (Pillow, requests, psutil).
-Zero Steam Web API key required — reads Steam's local manifests, registry
+Zero Steam Web API key required - reads Steam's local manifests, registry
 app states, content log, collections, and binary achievement stat cache.
 """
 
@@ -43,9 +43,9 @@ except ImportError:
     psutil = None
 
 
-# ---------------------------------------------------------------------------
+
 # Custom Brand SVG Icons (32x32 viewBox, strictly sanitized-safe)
-# ---------------------------------------------------------------------------
+
 
 _SVG_STEAM_HUB = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
@@ -145,9 +145,9 @@ _SVG_PAGE_NEXT = (
 )
 
 
-# ---------------------------------------------------------------------------
+
 # Constants & Option Lists
-# ---------------------------------------------------------------------------
+
 
 _STEAM_SHORTCUTS = {
     "bigpicture": ("steam://open/bigpicture", "Big Picture"),
@@ -249,9 +249,9 @@ _STATUS_LABELS = {
 }
 
 
-# ---------------------------------------------------------------------------
+
 # Required Zandeck ADDON Manifest
-# ---------------------------------------------------------------------------
+
 
 ADDON = {
     "id": "steam_hub",
@@ -259,7 +259,7 @@ ADDON = {
     "version": "1.0.0",
     "author": "ProZmonkey7",
     "description": (
-        "Seamless Steam integration for Zandeck: paginated game library slots, "
+        "Steam integration for Zandeck: paginated game library slots, "
         "live running/updating borders & download rings, Now Playing, Play Timer, "
         "local Achievement tracker, Persona Status, Random Game, 22 Steam shortcuts, "
         "and interactive multi-key Touch Bars. Zero API key required."
@@ -812,9 +812,9 @@ ADDON = {
 }
 
 
-# ---------------------------------------------------------------------------
+
 # Thread-Safe Runtime State & Persistence
-# ---------------------------------------------------------------------------
+
 
 _LOCK = threading.RLock()
 _UNLOADED = False
@@ -916,9 +916,9 @@ def _save_persisted(ctx: dict | None = None) -> None:
         pass
 
 
-# ---------------------------------------------------------------------------
+
 # Pure Parsers: Text VDF, Binary VDF, Collections, Content Log
-# ---------------------------------------------------------------------------
+
 
 def parse_vdf(text: str) -> dict:
     """Parse Valve KeyValues (text VDF / ACF) into a nested lowercase-key dict."""
@@ -1111,9 +1111,9 @@ def parse_download_log_lines(lines: list[str], current: dict | None = None) -> d
     return session
 
 
-# ---------------------------------------------------------------------------
+
 # Steam Local Discovery & OS Integration (Zero API Key, shell=False)
-# ---------------------------------------------------------------------------
+
 
 def _run_reg_query(args: list[str], timeout: float = 5.0) -> str:
     if sys.platform != "win32":
@@ -1563,9 +1563,9 @@ def open_steam_uri(uri: str, ctx: dict | None = None) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------------
+
 # Library Filtering, Sorting & Formatting Helpers
-# ---------------------------------------------------------------------------
+
 
 def query_library(collection_id: str = "", sort_by: str = "recent", include_uninstalled: bool = False) -> list[dict]:
     games = get_installed_games()
@@ -1659,12 +1659,12 @@ def format_edge_info(mode: str, game: dict) -> str:
     return ""
 
 
-# ---------------------------------------------------------------------------
+
 # Key Artwork, Full-Bleed Slot Renderer & Multi-Key Touch Bar Renderers
-# ---------------------------------------------------------------------------
+
 
 def _load_font(size: int, bold: bool = True):
-    """Load a crisp TrueType font for Pillow tiles with safe cross-platform fallbacks."""
+    """Load a TrueType font for Pillow tiles with cross-platform fallbacks."""
     if ImageFont is None:
         return None
     key = (int(size), bool(bold))
@@ -1716,7 +1716,7 @@ def _load_font(size: int, bold: bool = True):
 
 
 def _draw_gradient_scrim(img, top: bool, height: int, max_alpha: int = 215) -> None:
-    """Blend a smooth dark vertical scrim so crisp labels pop over bright game covers."""
+    """Blend a dark vertical gradient so labels stay readable over bright game covers."""
     if Image is None:
         return
     w, h = img.size
@@ -1913,7 +1913,7 @@ def _render_game_tile_pil(
     flash_ach: str | None = None,
     ctx: dict | None = None,
 ) -> str:
-    """Composite a crisp full-bleed 172x188 (2x ESP32 86x94) JPEG key tile for Zandeck bg_image."""
+    """Composite a full-bleed 172x188 (2x 86x94) JPEG key tile for bg_image."""
     if Image is None:
         return _render_game_tile_svg(game, status, top_text, bottom_text, dl_fraction, flash_ach)
 
@@ -2202,9 +2202,9 @@ def _render_session_touch_bar_svg(
     return "data:image/svg+xml;utf8," + urllib.parse.quote(svg, safe="")
 
 
-# ---------------------------------------------------------------------------
+
 # Internal Helpers for Actions & Widgets
-# ---------------------------------------------------------------------------
+
 
 def _get_active_game() -> tuple[dict | None, str, float]:
     states = get_app_states()
@@ -2280,9 +2280,9 @@ def _step_library_page(direction: str, page_size: int, collection: str, ctx: dic
     return cur, total_pages
 
 
-# ---------------------------------------------------------------------------
+
 # Zandeck Lifecycle Hooks
-# ---------------------------------------------------------------------------
+
 
 def on_load(ctx: dict) -> None:
     global _UNLOADED, _DATA_DIR

@@ -1,10 +1,10 @@
 """
-esp32_bridge.py — Zandeck ESP32 Hardware Sync, SVG/Artwork JPEG Renderer & Firmware Flasher
+esp32_bridge.py - Zandeck ESP32 Hardware Sync, SVG/Artwork JPEG Renderer & Firmware Flasher
 
 Supports:
   - ESP32-WROOM-32, ESP32-S2, ESP32-S3 with 3.5" 480x320 SPI ILI9488 + XPT2046 touch
   - Live USB Serial sync (460800 baud) mirroring pad.html themes, brightness, icons & widgets
-  - Pure-Python 4x supersampled SVG + raster Pillow JPEG encoder (zero Cairo/DLL dependencies)
+  - 4x supersampled SVG and raster Pillow JPEG encoder
   - One-click PlatformIO / esptool firmware compiler & flasher with live streaming progress
 """
 
@@ -160,6 +160,38 @@ BOARD_DEFS = {
             {"lcd": "T_IRQ",     "gpio": "Not Needed",   "note": "Optional (polled at 60 Hz)"},
         ],
     },
+    "guition-43": {
+        "id": "guition-43",
+        "name": "Guition 4.3\" IPS (ESP32-S3)",
+        "subtitle": "4.3\" 480x272 IPS NV3041A + GT911 Capacitive Touch (All-in-One)",
+        "chip": "esp32s3",
+        "pio_env": "guition-43",
+        "pio_env_uart": "guition-43",
+        "supports_usb_mode": False,
+        "spi_bus": "Integrated QSPI LCD + I2C GT911 Touch · Zero Wiring",
+        "pins": [
+            {"lcd": "All-in-One", "gpio": "Integrated PCB", "note": "Guition JC4827W543 requires no external display or touch wiring"},
+            {"lcd": "LCD QSPI",   "gpio": "CS=45 SCK=47 D0=21 D1=48", "note": "Onboard NV3041A 480x272 IPS panel"},
+            {"lcd": "Backlight",  "gpio": "GPIO 1",         "note": "PWM backlight control"},
+            {"lcd": "Touch I2C",  "gpio": "SDA=8 SCL=4 INT=3 RST=38", "note": "Onboard GT911 capacitive touch"},
+        ],
+    },
+    "esp32-cyd-28": {
+        "id": "esp32-cyd-28",
+        "name": "ESP32 2.8\" CYD",
+        "subtitle": "2.8\" 320x240 ILI9341/ST7789 + XPT2046 Touch (All-in-One)",
+        "chip": "esp32",
+        "pio_env": "esp32-cyd-28",
+        "pio_env_uart": "esp32-cyd-28",
+        "supports_usb_mode": False,
+        "spi_bus": "Integrated HSPI LCD + VSPI Touch · Zero Wiring",
+        "pins": [
+            {"lcd": "All-in-One", "gpio": "Integrated PCB", "note": "ESP32-2432S028R requires no external display or touch wiring"},
+            {"lcd": "LCD HSPI",   "gpio": "SCK=14 MOSI=13 CS=15 DC=2", "note": "Onboard 2.8\" 320x240 display"},
+            {"lcd": "Backlight",  "gpio": "GPIO 21",        "note": "PWM backlight control"},
+            {"lcd": "Touch VSPI", "gpio": "CLK=25 MOSI=32 MISO=39 CS=33", "note": "Onboard XPT2046 resistive touch"},
+        ],
+    },
 }
 
 _SAFE_PORT_RE = re.compile(r"^(COM\d{1,3}|/dev/(tty|cu)[A-Za-z0-9._-]+)$", re.IGNORECASE)
@@ -178,7 +210,7 @@ _NAMED_COLORS = {
 }
 
 
-# PURE-PYTHON 4x SUPERSAMPLED SVG & RASTER -> JPEG TILE RENDERER (LRU + DISK CACHE)
+# SVG and raster to JPEG tile renderer
 _JPEG_CACHE: OrderedDict[str, bytes] = OrderedDict()
 _B64_CACHE: OrderedDict[str, str] = OrderedDict()
 _JPEG_CACHE_LOCK = threading.Lock()
@@ -1647,7 +1679,7 @@ class Esp32DeckSync:
         self.sync_theme(ser, settings, force=force)
 
         # Only repaint wallpaper strips on rows where a multi-slot Touch Bar bridge was covering an 8px gap
-        # that is now exposed; normal active->empty slots clear instantaneously via cached 86x94 tiles.
+        # that is now exposed; normal active->empty slots clear immediately via cached 86x94 tiles.
         dirty_wp_rows: set[int] = set()
         if deck_wallpaper and not force:
             with self._lock:
@@ -1694,7 +1726,7 @@ class Esp32DeckSync:
             if not isinstance(cfg, dict) or not cfg.get("action"):
                 if deck_wallpaper:
                     # Draw this empty slot's cached 86x94 wallpaper crop + subtle dashed outline
-                    # so switching decks clears old buttons instantaneously with ZERO full-screen wipe!
+                    # so switching decks clears old buttons immediately without a full-screen wipe.
                     empty_hash = hashlib.sha1(f"v8|empty|{wp_hash}|{i}".encode()).hexdigest()[:10]
                     pkt = {"t": "slot", "i": i, "a": 1, "l": "", "c": "", "w": 0, "cov": 1, "sr": 0, "h": empty_hash}
                     meta_sig = json.dumps(pkt, sort_keys=True)
@@ -2457,7 +2489,7 @@ class FlasherManager:
             try:
                 before_ports = {dev for dev, _ in _list_serial_devices()}
                 if ignored_com1 and log_cb:
-                    log_cb(">>> Skipped legacy motherboard COM1 — using Auto-Detect instead.")
+                    log_cb(">>> Skipped legacy motherboard COM1 - using Auto-Detect instead.")
                 detected_mount = self.find_rpi_rp2_mount() if is_rp2040 else None
                 target_label = port or (f"BOOTSEL ({detected_mount})" if detected_mount else "Auto-Detect (BOOTSEL / RPI-RP2)")
                 self._set_state("preparing", 5, f"Preparing {board['name']} ({target_label}) for flashing...", status_cb)

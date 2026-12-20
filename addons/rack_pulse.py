@@ -6,7 +6,7 @@ Turn your macro pad into a color-coded homelab dashboard (Green / Amber / Red)
 for Proxmox VE VMs & LXC containers, Netdata hosts, Docker/Portainer servers,
 and agentless Linux/SSH boxes.
 
-Zero extra pip packages required — uses Python stdlib + `requests` (and your
+Uses only stdlib/bundled packages - uses Python stdlib + `requests` (and your
 system's `ssh` client for agentless Linux host telemetry).
 """
 
@@ -130,7 +130,7 @@ ADDON = {
                     "label": "Proxmox API Token (user@pam!id=secret)",
                     "type": "text",
                     "default": "",
-                    "placeholder": "Required for Proxmox only — stored locally",
+                    "placeholder": "Required for Proxmox only - stored locally",
                 },
                 {
                     "name": "verify_tls",
@@ -572,7 +572,7 @@ def _sync_node(node: dict) -> tuple[bool, str]:
                         })
         node["pve_node"] = primary_pve
         node["workloads"] = workloads
-        return True, f"Synced Proxmox '{node['name']}' — {len(workloads)} VM/LXC workload(s)."
+        return True, f"Synced Proxmox '{node['name']}' - {len(workloads)} VM/LXC workload(s)."
 
     if kind == "netdata":
         if requests is None:
@@ -601,7 +601,7 @@ def _sync_node(node: dict) -> tuple[bool, str]:
                 if cid and _SAFE_DOCKER_ID_RE.match(cid):
                     containers.append({"id": cid, "name": cname, "state": str(c.get("State") or "unknown")})
             node["containers"] = containers
-            return True, f"Connected to Docker '{node['name']}' — {len(containers)} container(s)."
+            return True, f"Connected to Docker '{node['name']}' - {len(containers)} container(s)."
         except Exception as exc:
             return False, str(exc)[:120]
 
@@ -654,7 +654,7 @@ def get_options(source: str) -> list:
 
     if source == "nodes":
         if not nodes:
-            return [{"value": "", "label": "No homelab targets saved — add one in Setup"}]
+            return [{"value": "", "label": "No homelab targets saved - add one in Setup"}]
         return [{"value": n["id"], "label": f"{n['name']} ({n['kind'].upper()})"} for n in nodes]
 
     if source == "workloads":
@@ -818,7 +818,7 @@ def execute(action_id: str, params: dict, ctx: dict):
             return
         if op != "start" and bool(params.get("safety_guard", True)):
             if not _check_guard(f"vm::{wkey}::{op}", f"Confirm {op.title()}?\nVM {vmid}", ctx, reset_label=f"{op.title()}\nVM {vmid}"):
-                log(f"[Rack Pulse] Safety Guard armed for {op} on {wtype}/{vmid} — press again within 5s.")
+                log(f"[Rack Pulse] Safety Guard armed for {op} on {wtype}/{vmid} - press again within 5s.")
                 return
         _, err = _pve_request(node, "POST", f"nodes/{pve_node}/{wtype}/{vmid}/status/{op}")
         log(f"[Rack Pulse] {wtype.upper()} {vmid} {op} -> {'OK' if not err else err}")
@@ -1151,7 +1151,7 @@ def on_widget_press(widget_id: str, params: dict, ctx: dict):
             return
         _, cid = ckey.split("::", 1)
         if not _check_guard(f"docker_restart::{ckey}", f"Confirm Restart?\n{cid[:10]}", ctx):
-            ctx.get("log", print)(f"[Rack Pulse] Docker restart armed for {cid[:12]} — press again within 5s.")
+            ctx.get("log", print)(f"[Rack Pulse] Docker restart armed for {cid[:12]} - press again within 5s.")
             return
         execute("docker_action", {"container_key": ckey, "operation": "restart"}, ctx)
     elif widget_id == "vm_tile":

@@ -8,7 +8,7 @@ rings with ETR, live extruder & bed temperature gauges, Moonraker webcam
 snapshots (single or 2x2 split tile), Klipper macro runner, preheat presets,
 and double-press safety guards for Cancel Print & Emergency Stop (M112).
 
-Zero extra pip packages required — uses Python stdlib + `requests` (optional
+Uses only stdlib/bundled packages - uses Python stdlib + `requests` (optional
 `PIL` enables 2x2 multi-key webcam splitting and downscaling).
 """
 
@@ -347,10 +347,10 @@ ADDON = {
                     "default": "full",
                     "options": [
                         {"value": "full", "label": "Full Camera Frame (1x1)"},
-                        {"value": "tl", "label": "2x2 Grid — Top Left"},
-                        {"value": "tr", "label": "2x2 Grid — Top Right"},
-                        {"value": "bl", "label": "2x2 Grid — Bottom Left"},
-                        {"value": "br", "label": "2x2 Grid — Bottom Right"},
+                        {"value": "tl", "label": "2x2 Grid - Top Left"},
+                        {"value": "tr", "label": "2x2 Grid - Top Right"},
+                        {"value": "bl", "label": "2x2 Grid - Bottom Left"},
+                        {"value": "br", "label": "2x2 Grid - Bottom Right"},
                     ],
                 },
             ],
@@ -602,7 +602,7 @@ def _sync_printer(printer: dict) -> tuple[bool, str]:
                     if not c_err:
                         printer["webcam_url"] = clean_cam
 
-    return True, f"Connected to {printer['name']} — synced {len(printer['macros'])} Klipper macro(s)."
+    return True, f"Connected to {printer['name']} - synced {len(printer['macros'])} Klipper macro(s)."
 
 
 def _resolve_printer(printer_id: str) -> dict | None:
@@ -770,7 +770,7 @@ def get_options(source: str) -> list:
 
     if source == "printers":
         if not printers:
-            return [{"value": "", "label": "No Klipper printers saved — add one in Setup"}]
+            return [{"value": "", "label": "No Klipper printers saved - add one in Setup"}]
         return [{"value": p["id"], "label": f"{p['name']} ({p['base_url']})"} for p in printers]
 
     if source == "macros":
@@ -911,7 +911,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         if bool(params.get("safety_guard", True)):
             gkey = f"estop::{printer['id']}::{ctx.get('slot_id', '')}"
             if not _check_guard(gkey, "Confirm\nE-STOP?!", ctx, reset_label="E-Stop"):
-                log(f"[Print Forge] E-Stop armed for {printer['name']} — press again within 5s.")
+                log(f"[Print Forge] E-Stop armed for {printer['name']} - press again within 5s.")
                 return
         _, err = _mr_post(printer, "printer/emergency_stop")
         log(f"[Print Forge] E-Stop {'sent' if not err else 'failed: ' + err} -> {printer['name']}")
@@ -922,7 +922,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         if op == "cancel" and bool(params.get("safety_guard", True)):
             gkey = f"cancel::{printer['id']}::{ctx.get('slot_id', '')}"
             if not _check_guard(gkey, "Confirm\nCancel?", ctx, reset_label="Cancel"):
-                log(f"[Print Forge] Cancel armed for {printer['name']} — press again within 5s.")
+                log(f"[Print Forge] Cancel armed for {printer['name']} - press again within 5s.")
                 return
         if op == "toggle_pause":
             st, st_err = _mr_get(printer, "printer/objects/query?print_stats")
@@ -935,7 +935,7 @@ def execute(action_id: str, params: dict, ctx: dict):
             elif cur == "printing":
                 op = "pause"
             else:
-                log(f"[Print Forge] Printer '{printer['name']}' is '{cur or 'unknown'}' — nothing to pause/resume.")
+                log(f"[Print Forge] Printer '{printer['name']}' is '{cur or 'unknown'}' - nothing to pause/resume.")
                 return
         ep_map = {
             "pause": "printer/print/pause",

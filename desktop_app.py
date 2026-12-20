@@ -488,7 +488,7 @@ def main() -> int:
         bring_to_front(simulator_window)
 
     editor_window = AppWindow(
-        title="Zandeck — Macro Pad Studio",
+        title="Zandeck - Macro Pad Studio",
         settings_key="editor",
         default_width=1280,
         default_height=780,
@@ -575,7 +575,7 @@ def main() -> int:
             delay_ms = server.auto_restarts * 1500
             tray_icon.showMessage(
                 "Zandeck Studio",
-                f"Backend stopped unexpectedly — auto-restarting ({server.auto_restarts}/3)...",
+                f"Backend stopped unexpectedly - auto-restarting ({server.auto_restarts}/3)...",
                 QSystemTrayIcon.MessageIcon.Warning,
                 4000,
             )
@@ -594,7 +594,7 @@ def main() -> int:
 
     # System Tray
     tray_icon = QSystemTrayIcon(app_icon, qt_app)
-    tray_icon.setToolTip("Zandeck — Macro Pad Studio")
+    tray_icon.setToolTip("Zandeck - Macro Pad Studio")
     tray_menu = QMenu()
     tray_menu.setStyleSheet(MENU_STYLE)
 

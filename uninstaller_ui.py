@@ -720,7 +720,7 @@ class ZandeckUninstallerWindow(QWidget):
         else:
             self.done_title.setText("Uninstall Preview Complete")
             self.done_summary.setText(
-                "Running from your source folder — selected cache cleanup finished without touching project files."
+                "Running from your source folder - selected cache cleanup finished without touching project files."
             )
 
         lines = []

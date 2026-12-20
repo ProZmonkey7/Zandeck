@@ -7,7 +7,7 @@ controllers) plus system/UPS batteries directly on your macro pad keys.
 Features visual battery level squares, percentage & icon-only SVG layouts,
 low-battery amber alerts, "Only show when low" quiet mode, and Bluetooth controls.
 
-Zero extra pip packages required — uses native OS Bluetooth/power queries.
+Uses only stdlib/bundled packages - uses native OS Bluetooth/power queries.
 """
 
 import base64

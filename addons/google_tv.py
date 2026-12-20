@@ -5,7 +5,7 @@ Drop this file into your Zandeck `addons/` folder and click "Reload Folder".
 Optional LAN protocol packages (one-time install on Windows or macOS):
     pip install androidtvremote2 pychromecast zeroconf
 
-Everything stays 100% on your home network — no account, no cloud.
+Everything stays 100% on your home network - no account, no cloud.
 """
 
 import asyncio
@@ -124,7 +124,7 @@ _SVG_CAST = (
 )
 
 
-# Curated app catalog & android TV keycodes
+# App catalog and Android TV keycodes
 _APP_CATALOG = {
     "youtube": {
         "label": "YouTube",
@@ -311,7 +311,7 @@ ADDON = {
     "author": "Zandeck",
     "description": (
         "LAN remote for Google TV, Android TV, Chromecast, and Chromecast built-in TVs & speakers. "
-        "Live artwork, Now Playing, volume, active app indicators, power, and every remote button — "
+        "Live artwork, Now Playing, volume, active app indicators, power, and every remote button - "
         "private on your home network."
     ),
     "color": "#4285f4",
@@ -1367,7 +1367,7 @@ def get_options(source: str) -> list:
             if not _DEVICES:
                 _load_devices()
             if not _DEVICES:
-                return [{"value": "", "label": "No devices added yet — open Setup below"}]
+                return [{"value": "", "label": "No devices added yet - open Setup below"}]
             opts = []
             for d in _DEVICES.values():
                 kind = "Google TV" if d["device_type"] == "google_tv" else "Chromecast"
@@ -1479,7 +1479,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
         if not dev:
             return {"ok": False, "message": "Select a saved Google TV or Android TV device first.", "refresh_options": False}
         if dev["device_type"] != "google_tv":
-            return {"ok": False, "message": "Chromecast devices don't need pairing — only Google TV / Android TV.", "refresh_options": False}
+            return {"ok": False, "message": "Chromecast devices don't need pairing - only Google TV / Android TV.", "refresh_options": False}
         cert_file, key_file = _cert_paths()
 
         async def _begin():
@@ -1507,7 +1507,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
                 _disconnect_atv_safe(old_pending)
             return {
                 "ok": True,
-                "message": f"Look at {dev['name']} — type the 6-character code shown on screen and click Pair.",
+                "message": f"Look at {dev['name']} - type the 6-character code shown on screen and click Pair.",
                 "refresh_options": False,
             }
         except Exception as e:
@@ -1627,13 +1627,13 @@ def execute(action_id: str, params: dict, ctx: dict):
         is_on = raw_state if isinstance(raw_state, bool) else None
         if mode == "on":
             if is_on is True:
-                log(f"[Google TV] {dev['name']} is already On — skipped.")
+                log(f"[Google TV] {dev['name']} is already On - skipped.")
                 return
             # Use discrete WAKEUP when uncertain or off so we never accidentally power off
             _atv_send(dev, "send_key_command", "WAKEUP" if is_on is None else "POWER")
         elif mode == "off":
             if is_on is False:
-                log(f"[Google TV] {dev['name']} is already Off — skipped.")
+                log(f"[Google TV] {dev['name']} is already Off - skipped.")
                 return
             # Use discrete SLEEP when uncertain so we never accidentally power on
             _atv_send(dev, "send_key_command", "SLEEP" if is_on is None else "POWER")

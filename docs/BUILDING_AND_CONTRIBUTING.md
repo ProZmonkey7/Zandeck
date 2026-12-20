@@ -42,16 +42,16 @@ The single-file installer is written to `installer_out\Zandeck-Setup.exe`.
 
 ### When to Use Full vs. `--quick`
 - **Use `--quick`** when you only edited files inside `static/`, `addons/`, or `firmware/src/`. It copies those assets into `dist\Zandeck\_internal\` and skips the slow PyInstaller re-bundle of `Zandeck.exe`.
-- **Use a full build (`.\build_installer.bat`)** whenever you edit core Python files compiled into `Zandeck.exe` — specifically `main.py`, `desktop_app.py`, `esp32_bridge.py`, `audio_switch.py`, or `zandeck.spec`.
+- **Use a full build (`.\build_installer.bat`)** whenever you edit core Python files compiled into `Zandeck.exe` - specifically `main.py`, `desktop_app.py`, `esp32_bridge.py`, `audio_switch.py`, or `zandeck.spec`.
 
 ---
 
 ## User Data & Uninstall Preservation
 
 Zandeck keeps user data **outside** the program install directory (in `%APPDATA%\Zandeck\`):
-- `config.json` — all profiles/decks, themes, glass wallpaper/opacity/blur settings, Discord credentials/tokens, and disabled add-on list.
-- `addons/` and `addons/.data/<addon_id>/` — user-installed add-ons and per-add-on saved state (device IPs, tokens, script tasks).
-- `pio_workspace/` — cached PlatformIO build workspace used by the built-in Flasher.
+- `config.json` - all profiles/decks, themes, glass wallpaper/opacity/blur settings, Discord credentials/tokens, and disabled add-on list.
+- `addons/` and `addons/.data/<addon_id>/` - user-installed add-ons and per-add-on saved state (device IPs, tokens, script tasks).
+- `pio_workspace/` - cached PlatformIO build workspace used by the built-in Flasher.
 
 When uninstalling via the custom uninstaller (`uninstaller_ui.py`), you can choose to **keep your pad layouts and Discord config**, so reinstalling or upgrading to a newer `Zandeck-Setup.exe` preserves all your decks and add-on settings automatically.
 

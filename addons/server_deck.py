@@ -7,7 +7,7 @@ centralized ADS controllers and standalone AMP instances) directly from your pad
 Includes real-time status & metrics tiles, double-press safety guards for
 shutdowns/restarts, console commands, backups, and AMP webhook triggers.
 
-Zero extra pip packages required — uses Python's standard library + `requests`.
+Uses only stdlib/bundled packages - uses Python's standard library + `requests`.
 Tip: Create a dedicated AMP user account for Zandeck instead of your main admin login.
 """
 
@@ -703,7 +703,7 @@ def _sync_panel_instances(panel: dict) -> tuple[bool, str, list]:
                     })
         panel["is_ads"] = True
         panel["instances"] = instances
-        return True, f"Connected to ADS '{panel['name']}' — synced {len(instances)} server instance(s).", instances
+        return True, f"Connected to ADS '{panel['name']}' - synced {len(instances)} server instance(s).", instances
 
     # Fallback: Standalone single AMP instance (non-ADS)
     st, st_err = _amp_post(panel, "API/Core/GetStatus", {}, session_id=sid)
@@ -779,7 +779,7 @@ def get_options(source: str) -> list:
 
     if source == "panels":
         if not panels:
-            return [{"value": "", "label": "No AMP panels connected — add one in Setup"}]
+            return [{"value": "", "label": "No AMP panels connected - add one in Setup"}]
         return [
             {"value": p["id"], "label": f"{p['name']} ({len(p.get('instances') or [])} servers)"}
             for p in panels
@@ -794,7 +794,7 @@ def get_options(source: str) -> list:
                     "label": f"{inst['name']} ({inst.get('module', 'Server')} · {p['name']})",
                 })
         if not opts:
-            return [{"value": "", "label": "No AMP servers synced — connect a panel below"}]
+            return [{"value": "", "label": "No AMP servers synced - connect a panel below"}]
         return opts
 
     return []
@@ -936,7 +936,7 @@ def execute(action_id: str, params: dict, ctx: dict):
         if guarded and op in _GUARD_OPS:
             gkey = f"{panel['id']}::{inst['id']}::{op}::{ctx.get('slot_id', '')}"
             if not _check_safety_guard(gkey, op, ctx, inst["name"]):
-                log(f"[Server Deck] Safety Guard armed for {op.upper()} on {inst['name']} — press again within 5s to confirm.")
+                log(f"[Server Deck] Safety Guard armed for {op.upper()} on {inst['name']} - press again within 5s to confirm.")
                 return
 
         ep_map = {

@@ -114,7 +114,7 @@ ADDON = {
     "author": "Zandeck",
     "description": (
         "Multi-slot wide display strips spanning 2–5 keys across a row. "
-        "Live Windows audio mixer bars, system telemetry gauges, clock banners, and custom strips — "
+        "Live Windows audio mixer bars, system telemetry gauges, clock banners, and custom strips - "
         "tap any segment to interact!"
     ),
     "color": "#38bdf8",
@@ -682,7 +682,7 @@ def _adjust_channel(target: str, mode: str = "mute", step: int = 5):
 
 # Touch strip full-bleed SVG renderer
 def _mini_icon_svg(kind: str, x: float, y: float, col: str, scale: float = 1.3) -> str:
-    """Crisp vector icon positioned at (x, y) inside the Touch Strip."""
+    """Vector icon positioned at (x, y) inside the Touch Strip."""
     tf = f"translate({x:.1f},{y:.1f}) scale({scale:.2f})"
     if kind == "speaker":
         return (

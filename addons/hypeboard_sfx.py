@@ -5,10 +5,10 @@ Drop this file into your Zandeck `addons/` folder and click "Reload Folder".
 Comes ready out of the box with 14 punchy synthesized broadcast reactions & EDM
 stingers (Airhorn, Bass Drop, Victory Fanfare, Sad Trombone, Ba-Dum-Tss, Plot Twist,
 Crowd Cheer, Level Up, Synth Laser, Vine Boom, Record Scratch, Coin Bling, Hype Riser,
-and Red Alert) — PLUS custom local WAV/MP3/OGG import, overlap/cut playback modes,
+and Red Alert) - PLUS custom local WAV/MP3/OGG import, overlap/cut playback modes,
 master volume/mute control, and an instant Stop All panic key.
 
-Zero extra pip packages required — generates 16-bit PCM WAVs via Python stdlib and
+Uses only stdlib/bundled packages - generates 16-bit PCM WAVs via Python stdlib and
 plays natively on Windows, macOS, and Linux.
 """
 
@@ -79,7 +79,7 @@ _SVG_VOLUME = (
 )
 
 
-# 14 curated built-in reactions & edm stingers
+# Built-in reaction sounds
 _BUILTIN_SOUNDS = [
     {"id": "airhorn", "label": "Triple Airhorn", "group": "hype"},
     {"id": "bass_drop", "label": "EDM Bass Drop", "group": "edm"},
@@ -1007,7 +1007,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
         if is_muted or m_vol <= 0:
             return {
                 "ok": False,
-                "message": "Soundboard is muted or master volume is 0% — unmute/raise volume to preview.",
+                "message": "Soundboard is muted or master volume is 0% - unmute/raise volume to preview.",
                 "refresh_options": False,
             }
         execute("play_sfx", {"sound_id": sid, "volume": 90, "play_mode": "cut"}, ctx)
@@ -1020,7 +1020,7 @@ def handle_command(command_id: str, payload: dict, ctx: dict) -> dict:
     if command_id == "remove_clip":
         sid = str(payload.get("sound_id") or "")
         if sid in _BUILTIN_IDS:
-            return {"ok": False, "message": "Built-in pack sounds cannot be deleted — select a ★ Custom clip.", "refresh_options": False}
+            return {"ok": False, "message": "Built-in pack sounds cannot be deleted - select a ★ Custom clip.", "refresh_options": False}
         with _STATE_LOCK:
             removed = _CUSTOM_CLIPS.pop(sid, None)
         if not removed:

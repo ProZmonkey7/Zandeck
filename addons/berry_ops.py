@@ -10,7 +10,7 @@ network ad-blocker controls:
   - Pi-hole v5 & v6: 1-tap toggle DNS blocking, timed pause (30s/1m/5m/15m)
     with live countdown, % Blocked, Queries, Blocked count, and Active Clients.
 
-Zero extra pip packages required — uses Python stdlib + `requests` + system `ssh`.
+Uses only stdlib/bundled packages - uses Python stdlib + `requests` + system `ssh`.
 """
 
 import base64
@@ -671,7 +671,7 @@ def _render_pi_strip_svg(items: list[tuple[str, str, float, str]], span: int, th
     return "data:image/svg+xml;utf8," + urllib.parse.quote("".join(parts), safe="")
 
 
-# ---- Pi-hole v6 + v5 API Helpers ----
+# Pi-hole v6/v5 API helpers
 def _pihole_v6_sid(ph: dict, force_refresh: bool = False) -> str:
     if requests is None:
         return ""
@@ -746,7 +746,7 @@ def _pihole_get_summary(ph: dict) -> tuple[dict | None, str]:
                     "clients": int(c.get("active") or 0),
                 }, ""
             if r is not None and r.status_code in (401, 403) and known_ver == 6:
-                return None, "Pi-hole v6 authentication failed — check your app password."
+                return None, "Pi-hole v6 authentication failed - check your app password."
         except Exception:
             if known_ver == 6:
                 return None, "Could not reach Pi-hole v6 API."
@@ -818,7 +818,7 @@ def _pihole_set_blocking(ph: dict, enable: bool, timer_sec: int = 0) -> tuple[bo
                 with _STATE_LOCK:
                     _PIHOLE_VERS[ph["id"]] = 5
                 return True, "Enabled" if enable else "Disabled"
-            return False, "Pi-hole v5 auth failed — check API token."
+            return False, "Pi-hole v5 auth failed - check API token."
     except Exception as exc:
         return False, str(exc)[:110]
     return False, "Pi-hole toggle failed."
@@ -852,11 +852,11 @@ def get_options(source: str) -> list:
         phs = list(_PIHOLES.values())
     if source == "ssh_hosts":
         return [{"value": h["id"], "label": f"{h['name']} ({h['alias']})"} for h in hosts] or [
-            {"value": "", "label": "No SSH hosts saved — add one in Setup"}
+            {"value": "", "label": "No SSH hosts saved - add one in Setup"}
         ]
     if source == "piholes":
         return [{"value": p["id"], "label": f"{p['name']} ({p['url']})"} for p in phs] or [
-            {"value": "", "label": "No Pi-holes saved — add one in Setup"}
+            {"value": "", "label": "No Pi-holes saved - add one in Setup"}
         ]
     if source == "all_targets":
         out = [{"value": f"ssh::{h['id']}", "label": f"SSH: {h['name']}"} for h in hosts]
@@ -1039,7 +1039,7 @@ def execute(action_id: str, params: dict, ctx: dict):
                         tmr.daemon = True
                         _GUARD_TIMERS[gkey] = tmr
                         tmr.start()
-                    log(f"[Berry Ops] Reboot armed for {host['name']} — press again within 5s.")
+                    log(f"[Berry Ops] Reboot armed for {host['name']} - press again within 5s.")
                     return
                 _GUARD_ARMED.pop(gkey, None)
                 old_t = _GUARD_TIMERS.pop(gkey, None)
