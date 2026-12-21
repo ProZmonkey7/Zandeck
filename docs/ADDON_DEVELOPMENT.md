@@ -329,3 +329,25 @@ def poll_widget(widget_id, params, ctx):
     )
     return {"label": "", "image": "data:image/svg+xml;utf8," + urllib.parse.quote(svg, safe=""), "color": "", "col_span": span}
 ```
+
+---
+
+## Publishing to the In-App Marketplace (`registry.json`)
+
+Zandeck's **Add-Ons -> Marketplace** tab pulls [`registry.json`](../registry.json) from the `main` branch on GitHub. Your `.py` file doesn't have to live in the main Zandeck repo - it can live in your own GitHub repo as long as `download_url` points to `https://raw.githubusercontent.com/...`.
+
+```json
+{
+  "id": "my_tool",
+  "name": "My Tool",
+  "version": "1.0.0",
+  "author": "YourName",
+  "description": "Short summary shown in the Marketplace card.",
+  "color": "#38bdf8",
+  "filename": "my_tool.py",
+  "download_url": "https://raw.githubusercontent.com/YourUser/YourRepo/main/my_tool.py",
+  "tags": ["community"]
+}
+```
+
+Whenever you bump `version` in both your `.py` file's `ADDON["version"]` and `registry.json`, anyone who already installed it automatically sees an **Update to vX.Y.Z** button right inside Zandeck.

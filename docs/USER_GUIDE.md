@@ -1,68 +1,91 @@
-# Zandeck Studio User Guide
+# User Guide
 
-Zandeck Studio is the desktop editor and runtime for your 5×3 macro pad. Every change you make syncs live to both the built-in Web Simulator and your USB-connected touchscreen pad.
-
----
-
-## Decks & Profiles
-
-- **Switching & creating decks:** Use the profile tabs along the top of the **Deck** view to switch pages, or click **+ Page** to add a blank deck.
-- **Deleting or renaming:** Any profile (including the initial profile) can be renamed or deleted from the **Layouts** tab; Zandeck won't recreate deleted profiles as long as you have at least one board.
-- **Example Layouts:** Click **+ Example Layout** in the **Layouts** tab to append a ready-made deck:
-  - **Core Layouts:** Built-in starter decks (*Starter Deck*, *Streaming & OBS*, *Video Editing*, *Coding & Developer*, *Everyday Media*, *System Monitor*) that require no add-ons.
-  - **Add-On Layouts:** One starter deck per enabled add-on, badged by its parent add-on. Adding an example layout always creates a new profile (auto-suffixed on duplicate names) and never overwrites your customized boards.
-- **Navigating from the pad:** Bind any key to **Switch Profile** (`_next` cycles to the next deck, or pick a specific deck name).
+This guide walks through how everything in Zandeck Studio works day to day. You don't even need a physical pad plugged in to start setting up pages - everything works in the built-in Simulator too.
 
 ---
 
-## Themes, Icon Packs & Glass Mode
+## 1. Devices & Live 3D Preview
 
-All appearance controls live in the top toolbar of the **Deck** view and mirror automatically to the physical pad:
+The **Devices** tab is where you manage all of your macropads. You can plug in more than one pad at the same time and each device keeps its own:
+- Pages and layouts
+- Key grid size (`3x2`, `4x3`, `5x3`, or `6x4`)
+- Glass Mode wallpaper, button opacity, and blur
+- Screen brightness and 180-degree rotation
 
-- **Style (`Style ⌵`):** Switch between 12 built-in themes (`espresso`, `ocean`, `cyber`, `forest`, `violet`, `amber`, `nord`, `crimson`, `sakura`, `solarized`, `mono`, `light`). Keys with their color left on **Theme Default** (`""`) adapt automatically when you change themes.
-- **Icons (`Icons ⌵`):** Switch icon packs across all keys using built-in icons without re-uploading images, or design custom vector icons in the **Icon Studio** tab.
-- **Glass Mode (`Glass ⌵`):**
-  - **Deck Wallpaper:** Choose a built-in gradient or upload a custom photo (`PNG`/`JPG`/`WEBP`, EXIF orientation corrected automatically). The wallpaper spans behind all keys and empty slots.
-  - **Button Opacity (0–100%):** Lower opacity makes buttons translucent so the wallpaper shows through behind them.
-  - **Blur (0–20 px):** Adds a frosted-glass blur behind translucent keys.
-  - **Per-Button Background:** In the key inspector (**Key Appearance → Button Background**), set a custom background image on an individual key or across an entire multi-key Touch Bar.
+![Devices Tab](images/devices.png)
 
----
-
-## Discord IPC Setup
-
-Zandeck connects directly to your local Discord desktop client via Discord RPC/IPC (for Mute, Deafen, Push-to-Talk, Voice Channel status, and Discord Volume controls) without embedding any credentials in the app build:
-
-1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and add `http://127.0.0.1` as an OAuth2 Redirect URI.
-2. Open the **Discord** tab in Zandeck Studio, paste your **Client ID** and **Client Secret**, and click **Connect**.
-3. Approve the local authorization prompt in Discord. Your OAuth token is saved in your user config folder and reused automatically on future launches.
+- **3D Hardware Preview:** Each card shows a WebGL 3D render of your board with your live deck projected right onto the screen. You can drag-rotate the 3D model to inspect it.
+- **Configure:** Switches the Deck and Layouts tabs to that device. Your physically plugged-in pad stays locked to its own config even if you click Configure on a different offline device.
+- **Firmware:** Opens the guided firmware updater so you can check versions and update in one click (raw COM ports and serial logs are tucked behind an Advanced toggle).
+- **Settings:** Adjust brightness, flip screen rotation 180 degrees, change the board model, or switch your **Key Grid Size** (`3x2`, `4x3`, `5x3`, `6x4`).
 
 ---
 
-## Managing Add-Ons
+## 2. Deck Editor, Folders & Multi-Triggers
 
-Open the **Add-Ons** tab to manage drop-in Python add-ons:
+The **Deck** tab is your main workspace. Click any slot to customize it in the bottom inspector, or drag actions straight from the right-hand Action Library onto any key.
 
-- **Enable / Disable:** Toggle any add-on on or off. Disabled add-ons stop polling and their actions/example boards are hidden without losing saved setup data.
-- **Setup Panels:** Expand an add-on's **Setup** panel to configure IP addresses, API tokens, devices, or custom scripts.
-- **+ Install .py Add-On / Reload Folder:** Import a new or updated `.py` add-on directly into Zandeck and hot-reload it without restarting or rebuilding.
-- **Download Template:** Saves [`_addon_template.py`](../addons/_addon_template.py) if you want to write your own.
+![Deck Editor](images/deck.png)
 
-### Bundled Add-Ons (14)
+### Key Features Worth Knowing
+- **Nested Folders:** Assign the **Folder** action to any key to create a sub-deck. Double-click a folder key in Studio (or tap it on your pad) to open it. Slot 1 automatically gets a **Back** key, and a breadcrumb bar appears above the deck so you always know where you are.
+- **2-State Toggle Keys:** Toggle keys let you configure completely separate State 1 and State 2 labels, icons, colors, hotkeys, text typing, or app launches.
+- **Long-Press Actions:** Expand **Long-Press Action (Optional)** in the key inspector to bind a hold trigger (`0.4s` to `1.0s`) without double-firing the normal tap.
+- **Double-Tap Actions:** Expand **Double-Tap Action (Optional)** right underneath to bind a quick double-tap trigger (`0.24s` to `0.52s`). Keys without double-tap still fire immediately on press with zero delay.
+- **Multi-Slot Touch Bars:** Touch Bar widgets (like volume sliders, system bars, and Steam Library) can span 2 to 5 columns across a row into one continuous bar.
 
-| Add-On | File | Highlights |
-| --- | --- | --- |
-| **Berry Ops** | `berry_ops.py` | Raspberry Pi SSH health & temp sparkline, Pi-hole v5/v6 blocking toggle & 5m pause, service restart, and multi-key `pi_dashboard_strip`. |
-| **Google TV** | `google_tv.py` | LAN Android TV / Google TV remote (D-pad, volume, app launchers, power) plus live `now_playing` and multi-key `media_bar`. |
-| **HypeBoard SFX** | `hypeboard_sfx.py` | 14 built-in synthesized reaction/EDM stingers, custom audio clip import, mood randomizers, volume/mute, and instant Stop All. |
-| **Modrinth** | `modrinth.py` | Live running Minecraft instance & project download stats, quick Mods/Saves/Shaders/Logs folder keys, one-tap world backup, and log copy. |
-| **Print Forge** | `print_forge.py` | Moonraker / Klipper 3D printer progress ring, nozzle/bed temps, webcam preview, PLA/PETG/Cooldown presets, G-code macros, E-Stop, and `print_strip`. |
-| **Rack Pulse** | `rack_pulse.py` | Proxmox & Docker homelab cluster overview, CPU/RAM/Disk host tiles, VM & container power controls, and multi-key `node_strip`. |
-| **Roku Pro** | `roku.py` | Roku ECP LAN remote (D-pad, playback, volume, TV inputs, text typing, app launchers) with live `active_app` and `power_status` tiles. |
-| **Script Forge** | `script_forge.py` | Run local Python/PowerShell/CLI scripts on press, on a poll interval, or as live stdout streams into `live_text`, `status_led`, or `progress_bar` Touch Bars. |
-| **Server Deck** | `server_deck.py` | CubeCoders AMP game server panel overview, instance status & metrics, start/stop/restart, quick backups, console commands, webhooks, and `server_strip`. |
-| **Smart Hub** | `smart_hub.py` | Home Assistant REST controls for lights, switches, thermostats, brightness/temp steppers, live sensors, and one-tap scenes. |
-| **Steam Hub** | `steam_hub.py` | Local Steam library discovery, paginated game launcher tiles with cover art, live playing status, achievement tracking, and quick Steam controls. |
-| **Touch Strip Pro** | `touch_strip.py` | Multi-key (2–5 wide) Windows per-app Audio Mixer strip, Media Control bar, CPU/RAM/Disk/Net Telemetry strip, Clock Banner, and Custom Mix strip. |
-| **Voice Relay** | `voice_relay.py` | Send natural-language commands, broadcasts, and routines to Home Assistant Assist (with auto-detected Gemini/LLM conversation agents), Assistant Relay, or webhooks, plus local TTS. |
-| **Volt Watch** | `volt_watch.py` | Wireless headset, mouse, keyboard, and laptop battery tiles, lowest-battery alert, Bluetooth toggle/reconnect, and multi-key `battery_strip`. |
+### Themes, Icon Packs & Glass Mode
+Use the top-right toolbar pills (**Style**, **Icons**, **Glass**):
+- **Style:** 12 built-in themes (`Espresso`, `Ocean`, `Cyber`, `Forest`, `Violet`, `Amber`, `Nord`, `Crimson`, `Sakura`, `Solarized`, `Mono`, `Light`).
+- **Icons:** 6 icon packs (`Minimal Line`, `Solid Glyph`, `Duotone Studio`, `Neon Glow`, `Retro Pixel`, `CAD Blueprint`) plus any custom icons you save.
+- **Glass Mode:** Pick a preset gradient or upload your own wallpaper to sit behind your buttons, then dial in **Button Opacity** (`0%` to `100%`) and **Blur** (`0px` to `20px`). You can also set a per-button background image in the key inspector. Glass settings are saved **per device**.
+
+---
+
+## 3. Layouts, Auto-Switching & `.zandeck` Sharing
+
+The **Layouts** tab shows all pages for your active device, complete with a Touch Bar-aware mini-map of every page.
+
+![Layouts Tab](images/layouts.png)
+
+- **Switch Pages Automatically:** Flip the toggle on, then pick a program under **Opened by** on any page (you can pick from currently open Windows apps via **Open Apps** or browse for any `.exe`). Use the **Return** dropdown to choose whether Zandeck returns to your Last Active Deck or a specific Home Deck when you leave that app.
+- **Export / Import `.zandeck` Bundles:**
+  - Hit **Export** on any page card to download a portable `.zandeck` bundle. It packs the page, any nested folders inside it, and all custom uploaded icons/backgrounds into one file.
+  - Hit **Import .zandeck** in the top right to load a deck someone shared with you (it auto-renames duplicates so it never overwrites your pages, and also accepts legacy `.json` backups).
+- **Starter Layouts:** Click **+ Example Layout** to add ready-made pages for Streaming & OBS, Video Editing, Coding, Everyday Media, System Monitoring, or any enabled add-on.
+
+---
+
+## 4. Icon Studio
+
+Open **Icon Studio** to search open-source vector icons by keyword, preview them at 1:1 keycap size, and restyle them automatically to match your active icon pack (or override the primary and accent colors yourself). You can save icons to your Custom pack, download the `.svg`, or apply them straight to a key.
+
+![Icon Studio](images/icon_studio.png)
+
+---
+
+## 5. Add-Ons & Marketplace
+
+Open the **Add-Ons** tab to toggle bundled add-ons, enter setup credentials (like Home Assistant URLs or Moonraker IPs), drop in your own `.py` add-on files, or switch to the **Marketplace** tab.
+
+![Add-On Marketplace](images/marketplace.png)
+
+- **Marketplace:** Pulls the catalog from `registry.json` on GitHub (with an offline fallback) so you can browse, install, and update add-ons in one click without waiting for a new Zandeck app release.
+- **Note on Bundled Add-Ons:** Zandeck ships with 14 add-ons (`Berry Ops`, `Google TV`, `HypeBoard SFX`, `Modrinth`, `Print Forge`, `Rack Pulse`, `Roku Pro`, `Script Forge`, `Server Deck`, `Smart Hub`, `Steam Hub`, `Touch Strip Pro`, `Voice Relay`, and `Volt Watch`). Several of them are still WIP, so if you hit a weird bug, check the logs or open an issue!
+
+---
+
+## 6. Discord Voice Sync
+
+In the **Discord** tab, link a personal Discord Developer Application (takes ~2 minutes with redirect URI `http://127.0.0.1`). Once authorized, your **Mic Mute**, **Deafen**, **Push-to-Talk**, **Noise Filter**, **Leave VC**, and **VC Members** keys stay synced live with the Discord desktop app.
+
+---
+
+## 7. Settings, Updates & Diagnostics
+
+In the **Settings** tab you can:
+- **Run Setup Wizard:** Re-run the 3-step First-Run Onboarding Wizard anytime.
+- **Check for Updates:** Zandeck checks GitHub Releases automatically and shows an update pill in the header when a new version drops.
+- **Export Diagnostics (`.zip`):** Bundles your rotating crash/debug log (`%APPDATA%\Zandeck\zandeck.log`), system info, and a **sanitized** copy of your config with all API tokens, passwords, secrets, and large base64 images automatically stripped out so it's safe to attach to a GitHub issue.
+- **Home Assistant / External Bridge API:** Generate an `X-Bridge-Token` to let Home Assistant or local scripts switch decks (`/api/layer`) or push feedback (`/api/feedback`).
+- **Advanced Tools:** Open the raw **Serial Console** or **Firmware Manager** when you want to inspect live serial traffic.

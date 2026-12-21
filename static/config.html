@@ -4,584 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Zandeck - Macro Pad Studio</title>
-    <link rel="icon" href="/static/icon.png" type="image/png">
-    <style>
-        :root {
-            --bg: #120c09;
-            --rail: #0a0705;
-            --panel: #1b120d;
-            --surface: #251a13;
-            --accent: #d92020;
-            --accent-hover: #ff3333;
-            --accent-fg: #ffffff;
-            --text: #f3e5d8;
-            --muted: #8c7362;
-            --border: #36251b;
-            --casing: #0a0705;
-            --terminal: #0a0705;
-        }
-
-        * { box-sizing: border-box; }
-        ::-webkit-scrollbar { width: 7px; height: 7px; }
-        ::-webkit-scrollbar-track { background: var(--bg); }
-        ::-webkit-scrollbar-thumb { background: var(--surface); border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
-
-        body {
-            margin: 0; padding: 0;
-            background-color: var(--bg); color: var(--text);
-            font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-            display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden;
-        }
-
-        /* 1. Top Studio Navigation Header (Zero left icon rail!) */
-        .top-studio-header {
-            height: 54px; flex-shrink: 0;
-            background-color: var(--rail);
-            border-bottom: 1px solid var(--border);
-            display: flex; align-items: center; justify-content: space-between;
-            gap: 20px; padding: 0 20px; z-index: 2000; user-select: none;
-        }
-        .brand-btn {
-            display: flex; align-items: center; gap: 10px;
-            background: transparent; border: none; color: var(--text);
-            cursor: pointer; padding: 0; white-space: nowrap; flex-shrink: 0;
-        }
-        .brand-mark {
-            width: 32px; height: 32px; border-radius: 8px;
-            background: var(--panel); border: 1px solid var(--border);
-            display: flex; align-items: center; justify-content: center;
-        }
-        .brand-mark img { width: 20px; height: 20px; object-fit: contain; }
-        .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
-
-        .top-nav-tabs {
-            display: flex; align-items: center; gap: 2px; height: 100%; overflow-x: auto;
-        }
-        .nav-tab {
-            position: relative; height: 100%; padding: 0 14px;
-            background: transparent; border: none; color: var(--muted);
-            font-size: 13px; font-weight: 600; cursor: pointer;
-            display: inline-flex; align-items: center; gap: 6px;
-            white-space: nowrap; flex-shrink: 0; transition: color 0.15s;
-        }
-        .nav-tab:hover { color: var(--text); }
-        .nav-tab.active { color: var(--text); }
-        .nav-tab.active::after {
-            content: ''; position: absolute; left: 10px; right: 10px; bottom: 0;
-            height: 2px; background: var(--accent); border-radius: 2px 2px 0 0;
-        }
-        .nav-live-dot {
-            width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: none;
-        }
-        .nav-live-dot.show { display: inline-block; }
-
-        .usb-header-btn {
-            background: var(--surface); color: var(--text);
-            border: 1px solid var(--border); border-radius: 7px;
-            padding: 6px 12px; font-size: 12px; font-weight: 600;
-            cursor: pointer; white-space: nowrap; flex-shrink: 0;
-            display: inline-flex; align-items: center; gap: 7px; transition: 0.15s;
-        }
-        .usb-header-btn:hover { border-color: var(--accent); }
-        .usb-header-btn.connected { border-color: #4ade80; color: #4ade80; }
-
-        /* Mobile Bottom Navigation (< 768px) */
-        .mobile-bottom-nav {
-            display: none; position: fixed; bottom: 0; left: 0; right: 0; height: 56px;
-            background: var(--rail); border-top: 1px solid var(--border); z-index: 2100;
-            align-items: center; justify-content: space-around; padding: 0 4px;
-        }
-        .mobile-nav-btn {
-            background: transparent; border: none; color: var(--muted);
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            gap: 2px; min-width: 44px; min-height: 44px; font-size: 10px; font-weight: 600;
-            cursor: pointer;
-        }
-        .mobile-nav-btn.active { color: var(--accent); }
-
-        /* Workspace Main Container */
-        .workspace-shell { flex: 1; min-height: 0; width: 100%; display: flex; overflow: hidden; position: relative; }
-        .app-page { display: none; flex: 1; min-width: 0; height: 100%; background-color: var(--bg); overflow-y: auto; }
-        .app-page.active { display: flex; }
-        #page-editor { flex-direction: row; overflow: hidden; }
-
-        /* EDITOR: LEFT/CENTER BENCH + BOTTOM SHELF + RIGHT INSPECTOR     */
-        .bench-column {
-            flex: 1; min-width: 0; height: 100%;
-            display: flex; flex-direction: column; overflow: hidden;
-        }
-
-        /* Flush Sub-Toolbar: Direct Profile Tabs + Style/Icons/Undo */
-        .profile-toolbar {
-            min-height: 46px; padding: 6px 18px; flex-shrink: 0;
-            background: var(--panel); border-bottom: 1px solid var(--border);
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-            gap: 10px; position: relative; z-index: 1000;
-        }
-        .profile-tabs-strip {
-            display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%;
-        }
-        .profile-tab-btn {
-            padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
-            background: transparent; color: var(--muted); border: 1px solid transparent;
-            cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: 0.15s;
-        }
-        .profile-tab-btn:hover { color: var(--text); background: var(--bg); }
-        .profile-tab-btn.active {
-            background: var(--surface); color: var(--text); border-color: var(--accent);
-        }
-        .profile-add-btn {
-            padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
-            background: transparent; color: var(--muted); border: 1px dashed var(--border);
-            cursor: pointer; white-space: nowrap; flex-shrink: 0;
-        }
-        .profile-add-btn:hover { border-color: var(--accent); color: var(--text); }
-
-        .toolbar-utils { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-        .dropdown { position: relative; display: inline-block; }
-        .tool-util-btn {
-            background: var(--surface); border: 1px solid var(--border);
-            padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
-            color: var(--text); cursor: pointer; transition: 0.15s; white-space: nowrap;
-            display: inline-flex; align-items: center; gap: 6px;
-        }
-        .tool-util-btn:hover { border-color: var(--accent); background: var(--bg); }
-        .tool-util-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-        .dropdown-content {
-            display: none; position: absolute; top: 100%; margin-top: 6px; right: 0;
-            background-color: var(--panel); min-width: 215px; max-height: 340px; overflow-y: auto;
-            border: 1px solid var(--border); border-radius: 10px;
-            box-shadow: 0 14px 32px rgba(0,0,0,0.78); z-index: 9999;
-        }
-        .dropdown.open .dropdown-content { display: block; }
-        .dropdown-item {
-            padding: 10px 14px; color: var(--text); font-size: 12px; cursor: pointer;
-            border-bottom: 1px solid var(--border); display: flex; align-items: center;
-            justify-content: space-between; gap: 10px; white-space: nowrap;
-        }
-        .dropdown-item:last-child { border-bottom: none; }
-        .dropdown-item:hover { background-color: var(--surface); color: var(--accent); }
-        .swatch-pair { display: inline-flex; align-items: center; gap: 3px; }
-        .swatch-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.2); }
-
-        /* Center Recessed Hardware Deck Stage */
-        .canvas-area {
-            flex: 1; min-height: 0; display: flex; flex-direction: column;
-            align-items: center; justify-content: center;
-            padding: 16px 24px; overflow: auto;
-            background-color: var(--bg);
-            background-image:
-                radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--panel) 85%, transparent) 0%, var(--bg) 75%),
-                radial-gradient(color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px);
-            background-size: 100% 100%, 22px 22px;
-        }
-        .armed-banner {
-            display: none; background: var(--panel); border: 1px solid var(--accent);
-            border-radius: 8px; padding: 6px 12px; margin-bottom: 12px;
-            font-size: 12px; align-items: center; gap: 10px; flex-shrink: 0;
-        }
-        .device-chassis {
-            background: var(--casing); border-radius: 16px;
-            border: 1px solid var(--border);
-            box-shadow: 0 24px 54px rgba(0,0,0,0.72), 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
-            width: 100%; max-width: 550px; overflow: hidden;
-        }
-        .chassis-bezel-bar {
-            padding: 9px 16px; display: flex; align-items: center; justify-content: space-between;
-            background: color-mix(in srgb, var(--panel) 78%, var(--casing));
-            border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted);
-        }
-        .chassis-bezel-name { font-weight: 700; color: var(--text); }
-        .chassis-bezel-meta { font-family: monospace; font-variant-numeric: tabular-nums; }
-        .chassis-body { padding: 18px; }
-        .macro-grid { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 1fr; gap: 12px; }
-        .grid-slot {
-            aspect-ratio: 1 / 1; width: 100%;
-            background-color: var(--surface); border-radius: 12px; border: 1px solid var(--border);
-            display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-            padding: 4px 4px 6px 4px; cursor: pointer; color: #f3e5d8; font-weight: 600;
-            text-align: center; background-size: 62%; background-position: center;
-            background-repeat: no-repeat; text-shadow: 1px 1px 3px rgba(0,0,0,0.85);
-            font-size: 11px; box-shadow: inset 0 1px 2px rgba(255,255,255,0.06), 0 4px 10px rgba(0,0,0,0.35);
-            transition: transform 0.12s ease, border-color 0.15s ease; overflow: hidden; user-select: none;
-        }
-        .grid-slot.empty-slot {
-            border: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent);
-            background-color: color-mix(in srgb, var(--panel) 45%, transparent);
-            color: var(--muted); box-shadow: none; justify-content: center; padding-bottom: 4px;
-            font-family: monospace; opacity: 0.72;
-        }
-        .grid-slot.selected-slot {
-            border: 2px solid var(--accent) !important;
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent), 0 8px 16px rgba(0,0,0,0.45);
-        }
-        .grid-slot:hover { border-color: var(--accent); transform: translateY(-1px); }
-
-        /* Bottom Docked Key Inspector */
-        .bottom-inspector {
-            flex-shrink: 0; background: var(--panel);
-            border-top: 1px solid var(--border);
-            display: flex; flex-direction: column; width: 100%; overflow: hidden;
-        }
-        .inspector-idle {
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-            gap: 12px; padding: 14px 22px; width: 100%;
-        }
-        .inspector-idle-title { font-size: 12px; font-weight: 700; color: var(--text); }
-        .inspector-idle-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-        .inspector-idle-meta { font-size: 11px; color: var(--muted); font-family: monospace; font-variant-numeric: tabular-nums; }
-
-        .inspector-active-form {
-            display: none; flex-direction: column; width: 100%;
-            height: 325px; max-height: 52vh; overflow: hidden;
-        }
-        .inspector-header {
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 10px 22px; border-bottom: 1px solid var(--border);
-            background-color: var(--rail); flex-shrink: 0;
-        }
-        .inspector-title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-        .inspector-title-row h3 { margin: 0; font-size: 14px; color: var(--text); }
-        .inspector-title-row span { font-size: 11px; color: var(--muted); }
-        .header-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-
-        .inspector-body {
-            flex: 1; min-height: 0; overflow-y: auto;
-            padding: 16px 22px 28px 22px;
-        }
-        .inspector-split-grid {
-            display: grid; grid-template-columns: 345px 1fr; gap: 24px;
-            max-width: 1120px; align-items: start;
-        }
-        .inspector-look-col {
-            border-right: 1px solid var(--border); padding-right: 24px;
-        }
-        .inspector-action-col { min-width: 0; }
-        .section-heading { font-size: 12px; font-weight: 700; color: var(--text); margin: 0 0 12px 0; }
-
-        /* Right-Hand Docked Action Library Sidebar */
-        .right-action-sidebar {
-            width: 305px; flex-shrink: 0; height: 100%;
-            background: var(--panel); border-left: 1px solid var(--border);
-            display: flex; flex-direction: column; overflow: hidden;
-        }
-        .drawer-backdrop {
-            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 2400;
-        }
-        .sidebar-head {
-            padding: 13px 16px; background: var(--rail); border-bottom: 1px solid var(--border);
-            display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
-        }
-        .sidebar-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .sidebar-title { font-size: 12px; font-weight: 700; color: var(--text); }
-        .mobile-only-btn { display: none; }
-        .shelf-tabs { display: flex; flex-wrap: wrap; gap: 5px; max-height: 118px; overflow-y: auto; padding-right: 2px; }
-        .shelf-tab {
-            padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
-            background: transparent; color: var(--muted); border: 1px solid var(--border);
-            cursor: pointer; white-space: nowrap; max-width: 100%;
-            transition: 0.12s; text-align: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto;
-        }
-        .shelf-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .shelf-tab-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; }
-        .shelf-tab:hover { color: var(--text); }
-        .shelf-tab.active { background: var(--surface); color: var(--text); border-color: var(--accent); }
-        .shelf-folders-list { display: flex; flex-direction: column; gap: 12px; }
-        .shelf-folder { display: flex; flex-direction: column; gap: 8px; }
-        .shelf-folder-head {
-            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-            padding: 6px 8px; border-radius: 8px; font-size: 11px; font-weight: 600;
-            background: var(--rail); border: 1px solid var(--border); color: var(--text);
-            cursor: pointer; transition: 0.12s; text-align: left;
-        }
-        .shelf-folder-head:hover { border-color: var(--accent); }
-        .shelf-folder-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-        .shelf-folder-chevron { font-size: 10px; color: var(--muted); flex-shrink: 0; width: 12px; text-align: center; }
-        .shelf-folder-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; }
-        .shelf-folder-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .shelf-folder-count {
-            font-size: 10px; font-family: monospace; color: var(--muted);
-            background: var(--bg); padding: 1px 6px; border-radius: 5px; flex-shrink: 0;
-        }
-
-        .search-wrap { position: relative; width: 100%; }
-        .search-bar {
-            background-color: var(--bg); border: 1px solid var(--border);
-            border-radius: 6px; padding: 7px 26px 7px 10px;
-            color: var(--text); width: 100%; font-family: inherit; font-size: 12px;
-        }
-        .search-bar:focus { outline: none; border-color: var(--accent); }
-        .search-clear {
-            display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-            background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12px;
-        }
-        .sidebar-body {
-            flex: 1; min-height: 0; overflow-y: auto; padding: 14px;
-        }
-        .shelf-grid {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px;
-        }
-        .tool-row-card {
-            min-height: 82px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-            padding: 8px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-            cursor: grab; color: var(--muted); transition: 0.15s; text-align: center; user-select: none;
-        }
-        .tool-row-card * { pointer-events: none; }
-        .tool-row-card:hover, .tool-row-card.armed {
-            border-color: var(--accent); color: var(--text); background: var(--surface);
-        }
-        .tool-icon { width: 24px; height: 24px; object-fit: contain; flex-shrink: 0; }
-        .tool-label {
-            font-size: 10.5px; font-weight: 500; line-height: 1.22; max-width: 100%;
-            white-space: normal; word-break: break-word; overflow: hidden;
-            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-        }
-        .toggle-dual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-
-        .look-preview-box {
-            width: 84px; height: 84px; border-radius: 12px; border: 2px solid var(--accent);
-            background-color: var(--surface); display: flex; flex-direction: column;
-            align-items: center; justify-content: flex-end; padding: 6px;
-            text-align: center; font-size: 11px; font-weight: 600; color: #f3e5d8;
-            text-shadow: 1px 1px 3px rgba(0,0,0,0.85); flex-shrink: 0;
-            background-size: 62%; background-position: center; background-repeat: no-repeat;
-        }
-        .look-top-row { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
-        .look-icon-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-        .look-icon-actions > * { text-align: center; padding: 7px 6px !important; font-size: 11px; }
-        .quick-colors { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-top: 6px; }
-        .quick-color-btn {
-            width: 100%; aspect-ratio: 1 / 1; border-radius: 5px; border: 1px solid var(--border);
-            cursor: pointer; padding: 0; transition: transform 0.1s ease, border-color 0.1s ease;
-        }
-        .quick-color-btn:hover { transform: scale(1.12); border-color: var(--accent); }
-
-        .input-group { margin-bottom: 12px; }
-        .input-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
-        input[type="text"], input[type="password"], textarea, select {
-            width: 100%; padding: 8px 10px; background: var(--bg); color: var(--text);
-            border: 1px solid var(--border); border-radius: 7px; font-family: inherit; font-size: 13px;
-        }
-        input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
-        .flex-row { display: flex; gap: 8px; align-items: center; }
-
-        .icon-btn, .btn-accent {
-            background: var(--surface); color: var(--text); border: 1px solid var(--border);
-            font-weight: 600; padding: 7px 11px; border-radius: 7px; cursor: pointer;
-            transition: 0.15s; font-size: 12px; white-space: nowrap;
-        }
-        .icon-btn:hover, .btn-accent:hover { border-color: var(--accent); background: var(--bg); }
-        .btn-primary {
-            background: var(--accent); color: var(--accent-fg); border: none;
-            font-weight: 700; padding: 8px 14px; border-radius: 7px; cursor: pointer;
-            font-size: 12px; white-space: nowrap;
-        }
-        .btn-primary:hover { background: var(--accent-hover); }
-
-        /* Sequence Builder */
-        .seq-empty-box { border: 1px dashed var(--border); border-radius: 8px; padding: 12px; color: var(--muted); font-size: 12px; margin-bottom: 10px; }
-        .seq-step-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
-        .seq-step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-        .seq-step-badge { font-size: 11px; font-weight: 600; color: var(--muted); }
-        .seq-step-controls { display: flex; gap: 4px; }
-        .seq-mini-btn { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 5px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; }
-        .seq-mini-btn:hover { border-color: var(--accent); color: var(--text); }
-        .seq-step-row { display: flex; flex-direction: column; gap: 6px; }
-        .seq-add-btn { width: 100%; padding: 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 700; font-size: 12px; cursor: pointer; }
-        .seq-add-btn:hover { border-color: var(--accent); background: var(--bg); }
-
-        /* Sub-pages (Zero Wdeck eyebrows!) */
-        .page-split-layout {
-            display: flex; flex-direction: column; gap: 22px;
-            padding: 28px 40px 80px 40px; max-width: 1180px; width: 100%; margin: 0 auto; height: max-content;
-        }
-        .page-header-row {
-            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-            gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 16px;
-        }
-        .page-header-row h1 { margin: 0; color: var(--text); font-size: 24px; }
-        .page-subtitle { margin: 4px 0 0 0; color: var(--muted); font-size: 13px; }
-        .settings-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
-        .discord-grid { display: grid; grid-template-columns: 320px 1fr; gap: 22px; align-items: start; }
-
-        .theme-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; margin-top: 12px; }
-        .theme-card {
-            border-radius: 10px; padding: 11px; cursor: pointer; text-align: left;
-            transition: transform 0.12s ease; border: 2px solid transparent;
-        }
-        .theme-card:hover { transform: translateY(-2px); }
-        .icon-set-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-        .icon-set-card {
-            background: var(--bg); border: 2px solid var(--border); border-radius: 10px;
-            padding: 12px; cursor: pointer; text-align: left;
-        }
-        .icon-set-card.active { border-color: var(--accent); }
-
-        .discord-step { display: flex; gap: 14px; position: relative; padding-bottom: 20px; }
-        .discord-step:last-child { padding-bottom: 0; }
-        .discord-step:not(:last-child)::before { content: ''; position: absolute; left: 13px; top: 30px; bottom: 4px; width: 2px; background: var(--border); }
-        .discord-step-num {
-            width: 28px; height: 28px; border-radius: 50%; background: var(--surface);
-            border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 700;
-            display: flex; align-items: center; justify-content: center; flex-shrink: 0; z-index: 1;
-        }
-        .discord-auth-btn {
-            width: 100%; padding: 12px 18px; border-radius: 9px; border: 1px solid var(--border);
-            background: var(--surface); color: var(--text); font-weight: 700; font-size: 13px;
-            cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
-        }
-        .discord-auth-btn:hover { border-color: var(--accent); background: var(--bg); }
-
-        .mini-pad-map {
-            display: grid; grid-template-columns: repeat(5, 8px); gap: 3px;
-            background: var(--bg); border: 1px solid var(--border); padding: 6px; border-radius: 6px;
-        }
-        .mini-pad-dot { width: 8px; height: 8px; border-radius: 2px; }
-        .console-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 22px; width: 100%; }
-
-        /* Modals & Toast */
-        .modal-overlay {
-            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82);
-            z-index: 3000; align-items: center; justify-content: center; padding: 16px;
-        }
-        .modal-box {
-            background: var(--panel); border: 1px solid var(--border); padding: 24px;
-            border-radius: 12px; width: 100%; max-width: 420px;
-            box-shadow: 0 20px 50px rgba(0,0,0,0.55); text-align: left;
-        }
-        .icon-picker-grid {
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-            gap: 8px; max-height: 300px; overflow-y: auto; margin-top: 14px;
-        }
-        .icon-picker-tile {
-            background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-            padding: 10px 6px; display: flex; flex-direction: column; align-items: center;
-            gap: 6px; cursor: pointer; color: var(--muted); font-size: 10px;
-        }
-        .icon-picker-tile:hover { border-color: var(--accent); color: var(--text); background: var(--surface); }
-
-        .toast {
-            position: fixed; bottom: 20px; right: 20px; z-index: 4000;
-            background: var(--panel); border: 1px solid var(--accent); color: var(--text);
-            padding: 10px 16px; border-radius: 8px; font-size: 12px; font-weight: 600;
-            box-shadow: 0 10px 28px rgba(0,0,0,0.55); display: none;
-        }
-
-        /* ICON STUDIO WORKBENCH                                          */
-        .icon-studio-grid { display: grid; grid-template-columns: 1.2fr 0.95fr; gap: 18px; margin-bottom: 22px; }
-        .icon-prompt-row { display: flex; gap: 8px; align-items: stretch; }
-        .icon-starter-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-        .icon-starter-chip {
-            background: var(--bg); color: var(--text); border: 1px solid var(--border);
-            border-radius: 6px; padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
-            transition: border-color 0.15s, background-color 0.15s;
-        }
-        .icon-starter-chip:hover { border-color: var(--accent); background: var(--surface); }
-        .icon-matches-grid {
-            display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;
-            max-height: 230px; overflow-y: auto; padding-right: 2px;
-        }
-        .icon-match-tile {
-            aspect-ratio: 1 / 1; background: var(--bg); border: 1px solid var(--border);
-            border-radius: 9px; padding: 6px 4px; display: flex; flex-direction: column;
-            align-items: center; justify-content: center; gap: 4px; cursor: pointer;
-            transition: border-color 0.14s, background-color 0.14s, transform 0.12s;
-            min-width: 0; overflow: hidden;
-        }
-        .icon-match-tile:hover { border-color: var(--accent); background: var(--surface); }
-        .icon-match-tile.active {
-            border-color: var(--accent); background: var(--surface);
-            box-shadow: 0 0 0 1px var(--accent);
-        }
-        .icon-match-tile img { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
-        .icon-match-tile span {
-            font-size: 9px; color: var(--muted); font-weight: 600; max-width: 100%;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .icon-match-tile.active span { color: var(--text); }
-        .icon-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-        .icon-style-btn {
-            background: var(--bg); color: var(--text); border: 1px solid var(--border);
-            border-radius: 8px; padding: 9px 10px; display: flex; align-items: center; gap: 8px;
-            font-size: 12px; font-weight: 600; cursor: pointer; text-align: left;
-        }
-        .icon-style-btn.active { border-color: var(--accent); background: var(--surface); }
-        .icon-preview-stage {
-            border: 1px solid var(--border); border-radius: 12px; padding: 20px;
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px;
-            background-color: var(--bg);
-            background-image: radial-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
-            background-size: 18px 18px;
-            margin-bottom: 14px;
-        }
-        .icon-keycap-lg {
-            width: 112px; height: 112px; border-radius: 14px; background-color: var(--surface);
-            border: 2px solid var(--border); display: flex; flex-direction: column; align-items: center;
-            justify-content: center; padding: 8px; background-repeat: no-repeat; background-position: center;
-            background-size: 64%; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 20px rgba(0,0,0,0.45);
-            color: #f3e5d8; font-size: 11px; font-weight: 600; text-shadow: 1px 1px 3px rgba(0,0,0,0.9);
-            overflow: hidden; text-align: center;
-        }
-        .icon-keycap-sm {
-            width: 68px; height: 68px; border-radius: 11px; background-color: var(--surface);
-            border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center;
-            justify-content: center; padding: 5px; background-repeat: no-repeat; background-position: center;
-            background-size: 62%; color: #f3e5d8; font-size: 9px; font-weight: 600;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.9); overflow: hidden; text-align: center;
-        }
-        .icon-error-box {
-            display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px;
-            background: rgba(220, 38, 38, 0.14); border: 1px solid rgba(239, 68, 68, 0.45);
-            color: #fca5a5; font-size: 12px; line-height: 1.45;
-        }
-        .saved-icons-grid {
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 10px; margin-top: 14px;
-        }
-        .saved-icon-card {
-            background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-            padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px;
-        }
-        .saved-icon-thumb {
-            width: 54px; height: 54px; border-radius: 8px; background: var(--surface);
-            border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;
-            cursor: pointer;
-        }
-
-        /* RESPONSIVE BREAKPOINTS (Tablet & Mobile)                       */
-        @media (max-width: 1180px) {
-            .toggle-dual-grid { grid-template-columns: 1fr; }
-        }
-
-        @media (max-width: 1024px) {
-            .mobile-only-btn { display: inline-flex; align-items: center; gap: 5px; }
-            .right-action-sidebar {
-                position: fixed; top: 0; right: -340px; bottom: 0; width: min(310px, 88vw);
-                z-index: 2500; transition: right 0.2s ease; box-shadow: -12px 0 36px rgba(0,0,0,0.72);
-            }
-            .right-action-sidebar.mobile-open { right: 0; }
-            .drawer-backdrop.open { display: block; }
-            .discord-grid, .console-grid, .icon-studio-grid { grid-template-columns: 1fr; }
-            .page-split-layout { padding: 24px 20px 88px 20px; }
-        }
-
-        @media (max-width: 820px) {
-            .inspector-split-grid { grid-template-columns: 1fr; gap: 18px; }
-            .inspector-look-col { border-right: none; padding-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 18px; }
-            .icon-style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-
-        @media (max-width: 767px) {
-            .top-nav-tabs { display: none; }
-            .mobile-bottom-nav { display: flex; }
-            .workspace-shell { height: calc(100vh - 54px - 56px); }
-            .chassis-body { padding: 12px; }
-            .macro-grid { gap: 8px; }
-            .grid-slot { border-radius: 10px; font-size: 10px; }
-            .icon-matches-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-            .toast { bottom: 68px; right: 12px; left: 12px; text-align: center; }
-        }
-    </style>
+    <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+    <link rel=stylesheet href=/static/css/studio.css>
 </head>
 <body>
 
@@ -623,7 +47,7 @@
         <div class="modal-box" style="max-width: 540px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 style="margin:0;">Choose Key Icon</h3>
-                <button class="btn-accent" style="padding:4px 10px;" onclick="closeIconPicker()">✖</button>
+                <button type="button" class="btn-accent" style="padding:4px 10px; font-size:15px; line-height:1;" aria-label="Close" onclick="closeIconPicker()">&times;</button>
             </div>
             <div id="icon-picker-tabs" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
             <div class="icon-picker-grid" id="icon-picker-grid"></div>
@@ -635,8 +59,8 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
                 <h3 style="margin:0;">Pick Running Application</h3>
                 <div style="display:flex; gap:6px; align-items:center;">
-                    <button type="button" class="btn-accent" style="padding:4px 10px; font-size:12px;" onclick="loadRunningAppsList()">🔄 Refresh</button>
-                    <button type="button" class="btn-accent" style="padding:4px 10px;" onclick="closeRunningAppsModal()">✖</button>
+                    <button type="button" class="btn-accent" style="padding:4px 10px; font-size:12px;" onclick="loadRunningAppsList()">↻ Refresh</button>
+                    <button type="button" class="btn-accent" style="padding:4px 10px; font-size:15px; line-height:1;" aria-label="Close" onclick="closeRunningAppsModal()">&times;</button>
                 </div>
             </div>
             <p id="running-apps-subtitle" style="margin:0 0 12px 0; color:var(--muted); font-size:12px; line-height:1.45;">
@@ -659,7 +83,7 @@
     <!-- 1. TOP STUDIO NAVIGATION BAR -->
     <header class="top-studio-header">
         <button type="button" class="brand-btn" onclick="switchNavPage('Editor')">
-            <span class="brand-mark"><img src="/static/icon.png" alt="Zandeck"></span>
+            <span class="brand-mark"><img src="/static/logo.svg" alt="Zandeck"></span>
             <span class="brand-title">Zandeck</span>
         </button>
 
@@ -673,18 +97,22 @@
             <button type="button" class="nav-tab" data-page="Hardware Settings" onclick="switchNavPage('Hardware Settings')">Settings</button>
         </nav>
 
-        <button type="button" class="usb-header-btn" id="header-usb-btn" onclick="switchNavPage('Devices')">
-            <span id="header-usb-label">No Device</span>
-        </button>
+        <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="header-dev-btn" onclick="openDevSandboxModal()" title="Dev Sandbox (Ctrl+Shift+D)" style="display:none; align-items:center; gap:4px; padding:5px 9px; border-radius:999px; font-size:10.5px; font-weight:800; letter-spacing:0.06em; cursor:pointer; background:rgba(168,85,247,0.16); border:1px solid rgba(168,85,247,0.5); color:#c084fc;">DEV</button>
+            <a id="header-update-btn" href="https://github.com/ProZmonkey7/Zandeck/releases" target="_blank" rel="noopener" style="display:none; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; font-size:11px; font-weight:700; text-decoration:none; background:rgba(251,191,36,0.16); border:1px solid rgba(251,191,36,0.45); color:#fbbf24;">&uarr; Update</a>
+            <button type="button" class="usb-header-btn" id="header-usb-btn" onclick="switchNavPage('Devices')">
+                <span id="header-usb-label">No Device</span>
+            </button>
+        </div>
     </header>
 
     <!-- MOBILE BOTTOM BAR -->
     <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-        <button type="button" class="mobile-nav-btn" data-page="Devices" onclick="switchNavPage('Devices')"><span>🖥️</span><span>Devices</span></button>
-        <button type="button" class="mobile-nav-btn active" data-page="Editor" onclick="switchNavPage('Editor')"><span>🎛️</span><span>Deck</span></button>
-        <button type="button" class="mobile-nav-btn" data-page="Profiles" onclick="switchNavPage('Profiles')"><span>🗂️</span><span>Layouts</span></button>
-        <button type="button" class="mobile-nav-btn" data-page="Add-Ons" onclick="switchNavPage('Add-Ons')"><span>🧩</span><span>Add-Ons</span></button>
-        <button type="button" class="mobile-nav-btn" data-page="Hardware Settings" onclick="switchNavPage('Hardware Settings')"><span>⚙️</span><span>Settings</span></button>
+        <button type="button" class="mobile-nav-btn" data-page="Devices" onclick="switchNavPage('Devices')"><span>Devices</span></button>
+        <button type="button" class="mobile-nav-btn active" data-page="Editor" onclick="switchNavPage('Editor')"><span>Deck</span></button>
+        <button type="button" class="mobile-nav-btn" data-page="Profiles" onclick="switchNavPage('Profiles')"><span>Layouts</span></button>
+        <button type="button" class="mobile-nav-btn" data-page="Add-Ons" onclick="switchNavPage('Add-Ons')"><span>Add-Ons</span></button>
+        <button type="button" class="mobile-nav-btn" data-page="Hardware Settings" onclick="switchNavPage('Hardware Settings')"><span>Settings</span></button>
     </nav>
 
     <div class="workspace-shell">
@@ -693,7 +121,7 @@
                 <div class="page-header-row" style="align-items:center;">
                     <div>
                         <h1>Devices</h1>
-                        <p class="page-subtitle">Manage your connected Zandeck macropads, switch active hardware, and keep firmware up to date.</p>
+                        <p class="page-subtitle">View your connected macropads, switch devices, and update firmware.</p>
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button type="button" class="btn-accent" onclick="refreshDevicesList()">↻ Refresh</button>
@@ -707,7 +135,7 @@
                     <div class="settings-box" style="width:100%; max-width:420px; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                             <h3 style="margin:0; font-size:16px;">Add a Zandeck Device</h3>
-                            <button type="button" class="btn-accent" style="padding:4px 9px;" onclick="closeAddDeviceModal()">✕</button>
+                            <button type="button" class="btn-accent" style="padding:4px 10px; font-size:15px; line-height:1;" aria-label="Close" onclick="closeAddDeviceModal()">&times;</button>
                         </div>
                         <div style="margin-bottom:12px;">
                             <label class="input-label">Device Name</label>
@@ -731,6 +159,24 @@
                     </div>
                 </div>
 
+                <div id="rename-device-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:2000; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeRenameDeviceModal()">
+                    <div class="settings-box" style="width:100%; max-width:400px; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                            <h3 style="margin:0; font-size:16px;">Rename Device</h3>
+                            <button type="button" class="btn-accent" style="padding:4px 10px; font-size:15px; line-height:1;" aria-label="Close" onclick="closeRenameDeviceModal()">&times;</button>
+                        </div>
+                        <input type="hidden" id="rename-dev-id">
+                        <div style="margin-bottom:16px;">
+                            <label class="input-label">Device Name</label>
+                            <input type="text" id="rename-dev-name" placeholder="e.g. Desk Pad" onkeydown="if(event.key==='Enter') submitRenameDevice(); if(event.key==='Escape') closeRenameDeviceModal();">
+                        </div>
+                        <div style="display:flex; justify-content:flex-end; gap:8px;">
+                            <button type="button" class="btn-accent" onclick="closeRenameDeviceModal()">Cancel</button>
+                            <button type="button" class="btn-primary" onclick="submitRenameDevice()">Save Name</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="device-settings-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:2000; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) closeDeviceSettingsModal()">
                     <div class="settings-box" style="width:100%; max-width:460px; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
@@ -738,7 +184,7 @@
                                 <h3 id="dev-set-title" style="margin:0; font-size:16px;">Device Settings</h3>
                                 <p id="dev-set-sub" style="margin:2px 0 0 0; font-size:12px; color:var(--muted);"></p>
                             </div>
-                            <button type="button" class="btn-accent" style="padding:4px 9px;" onclick="closeDeviceSettingsModal()">✕</button>
+                            <button type="button" class="btn-accent" style="padding:4px 10px; font-size:15px; line-height:1;" aria-label="Close" onclick="closeDeviceSettingsModal()">&times;</button>
                         </div>
                         <input type="hidden" id="dev-set-id">
                         <div style="margin-bottom:12px;">
@@ -776,6 +222,18 @@
                                 <option value="3">Flipped 180&deg;</option>
                             </select>
                         </div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--border);">
+                            <div>
+                                <div style="font-size:13px; font-weight:600;">Key Grid Size</div>
+                                <div style="font-size:11px; color:var(--muted);">Choose how many keys appear on this device.</div>
+                            </div>
+                            <select id="dev-set-grid" style="width:170px;">
+                                <option value="3x2">3 &times; 2 (6 keys)</option>
+                                <option value="4x3">4 &times; 3 (12 keys)</option>
+                                <option value="5x3">5 &times; 3 (15 keys)</option>
+                                <option value="6x4">6 &times; 4 (24 keys)</option>
+                            </select>
+                        </div>
                         <div style="padding:12px 0; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center;">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button type="button" class="btn-accent" onclick="calibrateSelectedModalDevice()">Calibrate Touch</button>
@@ -805,7 +263,7 @@
 
                     <div class="toolbar-utils">
                         <div class="dropdown" id="dd-theme">
-                            <button type="button" class="tool-util-btn" onclick="toggleDropdown('dd-theme')">🎨 Style ⌵</button>
+                            <button type="button" class="tool-util-btn" onclick="toggleDropdown('dd-theme')">Style ▾</button>
                             <div class="dropdown-content" id="theme-dropdown"></div>
                         </div>
 
@@ -848,7 +306,12 @@
                 <div class="canvas-area">
                     <div class="armed-banner" id="armed-banner">
                         <span id="armed-banner-text">Click a key to place</span>
-                        <button type="button" class="btn-accent" style="padding:3px 8px;" onclick="setArmedTool(null)">✖</button>
+                        <button type="button" class="btn-accent" style="padding:3px 8px;" onclick="setArmedTool(null)">&times;</button>
+                    </div>
+
+                    <div id="folder-breadcrumb-bar" style="display:none; align-items:center; justify-content:space-between; gap:10px; width:100%; max-width:560px; margin-bottom:10px; padding:7px 12px; border-radius:9px; background:var(--panel); border:1px solid var(--border); font-size:12px;">
+                        <div id="folder-breadcrumb-trail" style="display:flex; align-items:center; gap:6px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+                        <button type="button" class="btn-accent" style="padding:4px 10px; font-size:11px; flex-shrink:0;" onclick="wsSend({ type: 'folder_back', steps: 1 })">&larr; Back</button>
                     </div>
 
                     <div class="device-chassis">
@@ -882,11 +345,11 @@
                             </div>
                             <div class="header-actions">
                                 <button class="icon-btn" id="test-slot-btn" title="Trigger this key now">▶ Test</button>
-                                <button class="icon-btn" id="copy-slot-btn" title="Copy slot">📋 Copy</button>
-                                <button class="icon-btn" id="paste-slot-btn" title="Paste slot" style="display:none;">📌 Paste</button>
-                                <button class="btn-primary" id="save-slot-btn">💾 Save Key</button>
-                                <button class="icon-btn" id="clear-slot-btn" title="Delete" style="color: var(--accent);">🗑️</button>
-                                <button class="icon-btn" id="close-inspector-btn" title="Close" style="padding:6px 10px;">✖</button>
+                                <button class="icon-btn" id="copy-slot-btn" title="Copy slot">Copy</button>
+                                <button class="icon-btn" id="paste-slot-btn" title="Paste slot" style="display:none;">Paste</button>
+                                <button class="btn-primary" id="save-slot-btn">Save Key</button>
+                                <button class="icon-btn" id="clear-slot-btn" title="Delete" style="color: var(--accent);">Delete</button>
+                                <button class="icon-btn" id="close-inspector-btn" title="Close" style="padding:6px 10px;">&times;</button>
                             </div>
                         </div>
 
@@ -970,6 +433,8 @@
                                             <option value="discord_noise">Discord Noise Suppression</option>
                                             <option value="discord_text_channel">Discord Jump to Channel</option>
                                             <option value="addon">Add-On Action</option>
+                                            <option value="open_folder">Nested Folder (Sub-Deck)</option>
+                                            <option value="folder_back">Folder Back</option>
                                             <option value="profile_swap">Swap Page</option>
                                         </select>
                                     </div>
@@ -1022,7 +487,7 @@
                                                 <label class="input-label">Playback Device</label>
                                                 <div class="flex-row">
                                                     <select id="input-audio-device" style="flex:1;"></select>
-                                                    <button type="button" class="btn-accent" onclick="wsSend({ type: 'get_audio_devices' })">🔄</button>
+                                                    <button type="button" class="btn-accent" onclick="wsSend({ type: 'get_audio_devices' })">↻</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1039,6 +504,17 @@
                                                 <select id="input-profile-target"></select>
                                             </div>
                                         </div>
+                                        <div id="setup-open_folder" style="display: none;">
+                                            <div class="input-group">
+                                                <label class="input-label">Folder Name</label>
+                                                <input type="text" id="input-folder-name" placeholder="e.g. Stream Controls, Lighting">
+                                            </div>
+                                            <input type="hidden" id="input-folder-id">
+                                            <button type="button" class="btn-accent" style="width:100%;" onclick="openSelectedFolderForEdit()">Open Folder to Edit Keys &rarr;</button>
+                                        </div>
+                                        <div id="setup-folder_back" style="display: none;">
+                                            <p style="font-size:12px; color:var(--muted); margin:0;">Returns to the parent folder or deck.</p>
+                                        </div>
                                         <div id="setup-toggle" class="toggle-dual-grid" style="display: none;">
                                             <div style="border: 1px solid var(--border); padding: 12px; border-radius: 8px; background: var(--bg);">
                                                 <label class="input-label" style="color: var(--muted); font-weight:700; margin-bottom: 8px;">State 1 (Default)</label>
@@ -1048,7 +524,8 @@
                                                     <button type="button" id="toggle-1-color-auto" class="btn-accent" style="padding:5px 8px; font-size:11px; white-space:nowrap; flex-shrink:0;" onclick="setToggleStateColor(0, '')" title="Use Theme Default (Auto)">Auto ✓</button>
                                                     <select id="toggle-1-action" style="flex:1; min-width:0;" onchange="updateToggleStateUI(1)">
                                                         <option value="hotkey">Hotkey</option>
-                                                        <option value="launch">Launch App</option>
+                                                        <option value="launch">Launch App / URL</option>
+                                                        <option value="write">Type Text</option>
                                                         <option value="audio_device">Audio Device</option>
                                                     </select>
                                                 </div>
@@ -1074,7 +551,8 @@
                                                     <button type="button" id="toggle-2-color-auto" class="btn-accent" style="padding:5px 8px; font-size:11px; white-space:nowrap; flex-shrink:0;" onclick="setToggleStateColor(1, '')" title="Use Theme Default (Auto)">Auto ✓</button>
                                                     <select id="toggle-2-action" style="flex:1; min-width:0;" onchange="updateToggleStateUI(2)">
                                                         <option value="hotkey">Hotkey</option>
-                                                        <option value="launch">Launch App</option>
+                                                        <option value="launch">Launch App / URL</option>
+                                                        <option value="write">Type Text</option>
                                                         <option value="audio_device">Audio Device</option>
                                                     </select>
                                                 </div>
@@ -1104,9 +582,9 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div id="setup-discord_mute" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Toggles Discord microphone mute via local IPC. Key highlights crimson automatically when muted.</p></div>
-                                        <div id="setup-discord_deafen" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Toggles Discord headset deafen via local IPC. Key highlights crimson automatically when deafened.</p></div>
-                                        <div id="setup-discord_leave_vc" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Instantly disconnects you from your current Discord voice channel via local IPC.</p></div>
+                                        <div id="setup-discord_mute" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Toggles your Discord microphone mute and highlights the key when muted.</p></div>
+                                        <div id="setup-discord_deafen" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Toggles your Discord headset deafen and highlights the key when deafened.</p></div>
+                                        <div id="setup-discord_leave_vc" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Leaves your current Discord voice channel.</p></div>
                                         <div id="setup-discord_join_vc" style="display: none;">
                                             <div class="input-group">
                                                 <label class="input-label">Voice Channel ID (Enable Developer Mode → Right-click VC → Copy ID)</label>
@@ -1116,7 +594,7 @@
                                                 <input type="checkbox" id="input-discord-join-force" checked style="width:auto;"> Force move if already in a call
                                             </label>
                                         </div>
-                                        <div id="setup-discord_ptt" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Switches Discord input mode between Voice Activity and Push-to-Talk via local IPC. Highlights amber while PTT is active.</p></div>
+                                        <div id="setup-discord_ptt" style="display: none;"><p style="color: var(--muted); font-size: 12px; margin:0; line-height:1.5;">Switches Discord between Voice Activity and Push-to-Talk.</p></div>
                                         <div id="setup-discord_volume" style="display: none;">
                                             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                                                 <div class="input-group">
@@ -1312,6 +790,78 @@
                                             <div id="addon-action-fields"></div>
                                         </div>
                                     </div>
+
+                                    <details id="long-press-details" style="margin-top:12px; padding:9px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg);">
+                                        <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--text); list-style:none; display:flex; justify-content:space-between; align-items:center;">
+                                            <span>Long-Press Action (Optional)</span>
+                                            <span id="lp-summary-badge" style="font-size:11px; color:var(--muted); font-weight:500;">Off</span>
+                                        </summary>
+                                        <div style="margin-top:10px; display:grid; grid-template-columns:1fr 110px; gap:8px;">
+                                            <div>
+                                                <label class="input-label">Hold Action</label>
+                                                <select id="lp-action-select" onchange="updateLongPressUI()">
+                                                    <option value="">None (Tap Only)</option>
+                                                    <option value="hotkey">Hotkey</option>
+                                                    <option value="launch">Launch App / URL</option>
+                                                    <option value="write">Type Text</option>
+                                                    <option value="media_play">Media Play / Pause</option>
+                                                    <option value="media_next">Next Track</option>
+                                                    <option value="media_prev">Previous Track</option>
+                                                    <option value="vol_mute">Mute System Audio</option>
+                                                    <option value="profile_swap">Swap Layout</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="input-label">Hold Time</label>
+                                                <select id="lp-delay">
+                                                    <option value="400">0.4s</option>
+                                                    <option value="550" selected>0.55s</option>
+                                                    <option value="800">0.8s</option>
+                                                    <option value="1000">1.0s</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div id="lp-args-wrap" style="display:none; margin-top:8px;">
+                                            <label class="input-label" id="lp-args-label">Value</label>
+                                            <input type="text" id="lp-args" placeholder="e.g. ctrl+shift+m" style="font-family:monospace;">
+                                        </div>
+                                    </details>
+
+                                    <details id="double-tap-details" style="margin-top:8px; padding:9px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg);">
+                                        <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--text); list-style:none; display:flex; justify-content:space-between; align-items:center;">
+                                            <span>Double-Tap Action (Optional)</span>
+                                            <span id="dt-summary-badge" style="font-size:11px; color:var(--muted); font-weight:500;">Off</span>
+                                        </summary>
+                                        <div style="margin-top:10px; display:grid; grid-template-columns:1fr 110px; gap:8px;">
+                                            <div>
+                                                <label class="input-label">Double-Tap Action</label>
+                                                <select id="dt-action-select" onchange="updateDoubleTapUI()">
+                                                    <option value="">None (Single Tap)</option>
+                                                    <option value="hotkey">Hotkey</option>
+                                                    <option value="launch">Launch App / URL</option>
+                                                    <option value="write">Type Text</option>
+                                                    <option value="media_play">Media Play / Pause</option>
+                                                    <option value="media_next">Next Track</option>
+                                                    <option value="media_prev">Previous Track</option>
+                                                    <option value="vol_mute">Mute System Audio</option>
+                                                    <option value="profile_swap">Swap Layout</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="input-label">Tap Window</label>
+                                                <select id="dt-window">
+                                                    <option value="240">0.24s</option>
+                                                    <option value="320" selected>0.32s</option>
+                                                    <option value="420">0.42s</option>
+                                                    <option value="520">0.52s</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div id="dt-args-wrap" style="display:none; margin-top:8px;">
+                                            <label class="input-label" id="dt-args-label">Value</label>
+                                            <input type="text" id="dt-args" placeholder="e.g. ctrl+shift+m" style="font-family:monospace;">
+                                        </div>
+                                    </details>
                                 </div>
                             </div>
                         </div>
@@ -1327,11 +877,11 @@
                 <div class="sidebar-head">
                     <div class="sidebar-head-row">
                         <span class="sidebar-title">Action Library</span>
-                        <button type="button" class="tool-util-btn mobile-only-btn" onclick="closeActionsDrawer()" style="padding:3px 8px;">✖</button>
+                        <button type="button" class="tool-util-btn mobile-only-btn" onclick="closeActionsDrawer()" style="padding:3px 8px;">&times;</button>
                     </div>
                     <div class="search-wrap">
                         <input type="text" class="search-bar" id="action-search" placeholder="Find action /">
-                        <button type="button" class="search-clear" id="search-clear-btn" onclick="clearActionSearch()">✖</button>
+                        <button type="button" class="search-clear" id="search-clear-btn" onclick="clearActionSearch()">&times;</button>
                     </div>
                     <div class="shelf-tabs" id="shelf-category-tabs">
                         <button type="button" class="shelf-tab active" data-cat="All" onclick="setShelfCategory('All')"><span class="shelf-tab-label">All</span></button>
@@ -1350,16 +900,15 @@
         <!-- PAGE 2: LAYOUTS MANAGER                    -->
         <div id="page-profiles" class="app-page">
             <div class="page-split-layout">
-                <div class="page-header-row">
+                <div class="page-header-row" style="align-items: center;">
                     <div>
                         <h1>Layouts</h1>
-                        <p class="page-subtitle">Manage 15-key pages, app auto-switching rules, and JSON backups.</p>
+                        <p class="page-subtitle">Manage your pages, app auto-switching, and .zandeck imports.</p>
                     </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                        <a href="/api/export" download="zandeck_layouts_backup.json" class="btn-accent" style="text-decoration:none;" onclick="showToast('Saving layouts JSON backup...')">⬇ Export JSON</a>
-                        <label class="btn-accent" style="cursor:pointer;">
-                            ⬆ Import JSON
-                            <input type="file" id="import-json-input" accept="application/json,.json" style="display:none;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto;">
+                        <label class="btn-accent" style="cursor:pointer;" title="Import a shareable .zandeck bundle with icons and folders">
+                            ⬆ Import .zandeck
+                            <input type="file" id="import-zandeck-input" accept=".zandeck,.zip,.json" style="display:none;" onchange="importZandeckBundle(this)">
                         </label>
                         <button type="button" class="btn-accent" onclick="confirmRestoreDefaultStarter()" title="Append a fresh Default Starter page without overwriting existing layouts">↺ Default Profile</button>
                         <button type="button" class="btn-primary" onclick="openNewProfileModal()">+ New page</button>
@@ -1370,14 +919,20 @@
                     </div>
                 </div>
 
-                <div class="settings-box" style="display: flex; justify-content: space-between; align-items: center; gap: 20px;">
-                    <div>
+                <div class="settings-box" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;">
+                    <div style="flex:1; min-width:220px;">
                         <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">Switch pages automatically</div>
-                        <div style="font-size: 12px; color: var(--muted);">Follows the foreground Windows application. Turn off to keep pages manual.</div>
+                        <div style="font-size: 12px; color: var(--muted);">Follows the focused Windows app and returns to your home deck when you switch away.</div>
                     </div>
-                    <button type="button" id="auto-switch-toggle" onclick="toggleAutoSwitch()" aria-pressed="false" style="width: 50px; height: 26px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; position: relative; cursor: pointer; flex-shrink: 0; transition: 0.15s; padding: 0;">
-                        <span id="auto-switch-knob" style="width: 20px; height: 20px; background: white; border-radius: 50%; position: absolute; left: 2px; top: 2px; transition: 0.15s; display: block;"></span>
-                    </button>
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <select id="auto-switch-home-select" onchange="setAutoSwitchHomeProfile(this.value)" style="width:185px; margin:0; font-size:12px;" title="Deck to return to when leaving a mapped app">
+                            <option value="">Return: Last Active Deck</option>
+                        </select>
+                        <button type="button" class="btn-accent" style="padding:6px 10px; font-size:12px;" onclick="refreshRunningWindowApps(true)" title="Scan currently open Windows apps">↻ Open Apps</button>
+                        <button type="button" id="auto-switch-toggle" onclick="toggleAutoSwitch()" aria-pressed="false" style="width: 50px; height: 26px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; position: relative; cursor: pointer; flex-shrink: 0; transition: 0.15s; padding: 0;">
+                            <span id="auto-switch-knob" style="width: 20px; height: 20px; background: white; border-radius: 50%; position: absolute; left: 2px; top: 2px; transition: 0.15s; display: block;"></span>
+                        </button>
+                    </div>
                 </div>
 
                 <div id="profiles-list-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px;"></div>
@@ -1390,11 +945,11 @@
                 <div class="page-header-row">
                     <div>
                         <h1>Discord Voice Sync</h1>
-                        <p class="page-subtitle">Control mute and deafen from your pad with live crimson state highlights.</p>
+                        <p class="page-subtitle">Connect Discord so your mute and deafen keys stay synced in real time.</p>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <span id="discord-status-pill" style="font-size: 12px; font-weight: 600; color: var(--muted);">● Not linked</span>
-                        <button class="btn-accent" onclick="refreshDiscordPage()">🔄 Refresh</button>
+                        <button class="btn-accent" onclick="refreshDiscordPage()">↻ Refresh</button>
                     </div>
                 </div>
 
@@ -1403,7 +958,7 @@
                         <div class="settings-box">
                             <h3 style="margin: 0 0 6px 0; font-size: 15px;">Live Voice Controls</h3>
                             <p style="margin: 0 0 12px 0; font-size: 12px; color: var(--muted); line-height: 1.5;">
-                                Synced over local Discord IPC in real time.
+                                Live status from your Discord desktop app.
                             </p>
                             <div style="display:flex; flex-direction:column; gap:8px;">
                                 <button type="button" id="dc-btn-mute" class="btn-accent" style="width:100%; display:flex; justify-content:space-between; padding:9px 12px;" onclick="triggerDiscordQuickAction('discord_mute')"><span>Microphone</span><span id="dc-val-mute">Open</span></button>
@@ -1446,7 +1001,7 @@
                                 <div style="font-size: 13px; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
                                     <span>Under <strong style="color: var(--text);">OAuth2</strong> click <strong style="color: var(--text);">Add Redirect</strong> and paste</span>
                                     <button type="button" onclick="copyDiscordRedirect()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-family: monospace; font-size: 12px; cursor: pointer;">
-                                        http://127.0.0.1 <span id="copy-redirect-icon">📋</span>
+                                        http://127.0.0.1 <span id="copy-redirect-icon">Copy</span>
                                     </button>
                                 </div>
                             </div>
@@ -1469,7 +1024,7 @@
                             <div style="flex: 1;">
                                 <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">Authorize</div>
                                 <div style="font-size: 13px; color: var(--muted); margin-bottom: 14px;">Approve the authorization popup inside the Discord desktop app.</div>
-                                <button type="button" class="discord-auth-btn" onclick="authorizeDiscord()">💬 <span id="discord-auth-label">Authorize with Discord</span></button>
+                                <button type="button" class="discord-auth-btn" onclick="authorizeDiscord()"><span id="discord-auth-label">Authorize with Discord</span></button>
                                 <div id="discord-error-banner" style="display:none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5; font-size: 12px; line-height: 1.45;"></div>
                             </div>
                         </div>
@@ -1484,20 +1039,43 @@
                 <div class="page-header-row">
                     <div>
                         <h1>Add-Ons</h1>
-                        <p class="page-subtitle">Extend Zandeck with drop-in Python (<code style="font-family:monospace;">.py</code>) app integrations - no main app update required.</p>
+                        <p class="page-subtitle">Install and configure Python (<code style="font-family:monospace;">.py</code>) add-ons for extra apps and widgets.</p>
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:8px;">
                         <label class="btn-primary" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                             <span>+ Install .py Add-On</span>
                             <input type="file" id="addon-file-upload" accept=".py" style="display:none;" onchange="installAddonFromFile(this)">
                         </label>
-                        <button type="button" class="btn-accent" onclick="reloadAddonsFromDisk()">🔄 Reload Folder</button>
+                        <button type="button" class="btn-accent" onclick="reloadAddonsFromDisk()">↻ Reload Folder</button>
                         <a href="/api/addons/template" download="zandeck_addon_template.py" class="btn-accent" style="text-decoration:none; display:inline-flex; align-items:center;" onclick="showToast('Saving zandeck_addon_template.py...')">⬇ Starter Template</a>
                     </div>
                 </div>
 
                 <div id="addons-error-banner" style="display:none; background:rgba(217,32,32,0.12); border:1px solid var(--accent); border-radius:10px; padding:12px 14px; font-size:12px;"></div>
 
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                    <div style="display:inline-flex; gap:4px; padding:4px; border-radius:10px; background:var(--panel); border:1px solid var(--border);">
+                        <button type="button" id="addons-tab-installed" class="btn-primary" style="padding:6px 14px; font-size:12px;" onclick="switchAddonsSubtab('installed')">Installed</button>
+                        <button type="button" id="addons-tab-marketplace" class="btn-accent" style="padding:6px 14px; font-size:12px; border-color:transparent;" onclick="switchAddonsSubtab('marketplace')">Marketplace</button>
+                    </div>
+                    <div id="marketplace-toolbar" style="display:none; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <input type="text" id="marketplace-search" placeholder="Search add-ons..." oninput="renderMarketplaceGrid()" style="width:220px; margin:0; padding:6px 10px; font-size:12px;">
+                        <button type="button" class="btn-accent" style="padding:6px 10px; font-size:12px;" onclick="loadMarketplaceRegistry(true)">Refresh</button>
+                    </div>
+                </div>
+
+                <div id="addons-marketplace-panel" class="settings-box" style="display:none;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+                        <div>
+                            <h3 style="margin:0 0 3px 0; font-size:15px;">Add-On Marketplace</h3>
+                            <p id="marketplace-source-hint" style="margin:0; font-size:12px; color:var(--muted);">Browse and install add-ons in one click.</p>
+                        </div>
+                        <span id="marketplace-count-label" style="font-size:12px; color:var(--muted); font-family:monospace;">0 available</span>
+                    </div>
+                    <div id="marketplace-list-container" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px;"></div>
+                </div>
+
+                <div id="addons-installed-wrap" style="display:flex; flex-direction:column; gap:20px;">
                 <div class="settings-box">
                     <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
                         <div>
@@ -1510,7 +1088,7 @@
                 </div>
 
                 <div class="settings-box">
-                    <h3 style="margin:0 0 6px 0; font-size:15px;">How to Ship New App Support Without Updating Zandeck</h3>
+                    <h3 style="margin:0 0 6px 0; font-size:15px;">Create Your Own Add-On</h3>
                     <p style="margin:0 0 12px 0; font-size:12px; color:var(--muted); line-height:1.55;">
                         Drop any single <code style="font-family:monospace;">.py</code> file into the <code style="font-family:monospace;">addons/</code> folder (or click <strong>+ Install .py Add-On</strong>) and hit <strong>Reload Folder</strong>.
                         Export an <code style="font-family:monospace;">ADDON</code> dictionary with custom SVG <code style="font-family:monospace;">icons</code>, <code style="font-family:monospace;">actions</code>, and <code style="font-family:monospace;">widgets</code>, plus <code style="font-family:monospace;">execute()</code>, <code style="font-family:monospace;">poll_widget()</code>, and <code style="font-family:monospace;">get_options()</code> hooks.
@@ -1524,6 +1102,7 @@
 def execute(action_id, params, ctx): ...
 def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 </div>
+                </div>
             </div>
         </div>
 
@@ -1533,7 +1112,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 <div class="page-header-row">
                     <div>
                         <h1>Settings</h1>
-                        <p class="page-subtitle">App-wide integrations, diagnostics, and installation options. Hardware settings live in <strong>Devices</strong>, and visual themes live in the <strong>Deck</strong> toolbar.</p>
+                        <p class="page-subtitle">Manage app integrations, diagnostics, updates, and startup options.</p>
                     </div>
                 </div>
 
@@ -1541,7 +1120,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
                         <div>
                             <h3 style="margin:0 0 4px 0; font-size:15px;">Home Assistant / External Bridge API</h3>
-                            <p style="margin:0; color:var(--muted); font-size:13px;">Allows Home Assistant <code style="font-family:monospace;">rest_command</code> calls to push <code style="font-family:monospace;">/api/feedback</code> &amp; <code style="font-family:monospace;">/api/layer</code> updates via <code style="font-family:monospace;">X-Bridge-Token</code>.</p>
+                            <p style="margin:0; color:var(--muted); font-size:13px;">Let Home Assistant or external scripts switch pages and send live status updates to your pad.</p>
                         </div>
                         <span id="bridge-status-pill" style="font-size:12px; font-weight:600; color:var(--muted);">● Token Not Set</span>
                     </div>
@@ -1550,16 +1129,16 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                             <label class="input-label" style="color:var(--text); font-weight:600;">Zandeck Bridge Base URL</label>
                             <div style="display:flex; gap:6px;">
                                 <input type="text" id="bridge-base-url" readonly value="http://127.0.0.1:8000" style="font-family:monospace; font-size:12px; margin:0; flex:1;">
-                                <button type="button" class="btn-accent" onclick="copyBridgeField('bridge-base-url', 'Base URL')">📋 Copy</button>
+                                <button type="button" class="btn-accent" onclick="copyBridgeField('bridge-base-url', 'Base URL')">Copy</button>
                             </div>
                         </div>
                         <div>
                             <label class="input-label" style="color:var(--text); font-weight:600;">Bridge Token (<code style="font-family:monospace;">X-Bridge-Token</code>)</label>
                             <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                 <input type="text" id="bridge-token-input" placeholder="Click Generate or paste a token..." style="font-family:monospace; font-size:12px; margin:0; flex:1; min-width:140px;">
-                                <button type="button" class="btn-accent" id="bridge-gen-btn" onclick="generateBridgeToken()">✨ Generate</button>
+                                <button type="button" class="btn-accent" id="bridge-gen-btn" onclick="generateBridgeToken()">Generate</button>
                                 <button type="button" class="btn-primary" id="bridge-save-btn" onclick="saveBridgeToken()">Save</button>
-                                <button type="button" class="btn-accent" onclick="copyBridgeField('bridge-token-input', 'Bridge Token')">📋</button>
+                                <button type="button" class="btn-accent" onclick="copyBridgeField('bridge-token-input', 'Bridge Token')">Copy</button>
                             </div>
                         </div>
                     </div>
@@ -1571,8 +1150,20 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
                 <div class="settings-box" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
                     <div>
-                        <h3 style="margin:0 0 4px 0; font-size:15px;">Advanced Diagnostics</h3>
-                        <p style="margin:0; color:var(--muted); font-size:13px;">Developer tools for inspecting raw serial traffic or manually flashing custom firmware files.</p>
+                        <h3 style="margin:0 0 4px 0; font-size:15px;">Updates &amp; Diagnostics</h3>
+                        <p id="settings-update-status" style="margin:0; color:var(--muted); font-size:13px;">Zandeck Studio v2.0.0</p>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-accent" onclick="openOnboardingWizard(true)">Run Setup Wizard</button>
+                        <button type="button" class="btn-accent" id="settings-check-update-btn" onclick="checkForAppUpdates(true)">Check for Updates</button>
+                        <a href="/api/diagnostics/export" download class="btn-accent" style="text-decoration:none; display:inline-flex; align-items:center;">Export Diagnostics (.zip)</a>
+                    </div>
+                </div>
+
+                <div class="settings-box" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+                    <div>
+                        <h3 style="margin:0 0 4px 0; font-size:15px;">Advanced Tools</h3>
+                        <p style="margin:0; color:var(--muted); font-size:13px;">Open the serial monitor or flash custom firmware manually.</p>
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <button type="button" class="btn-accent" onclick="switchNavPage('Firmware Flasher')">Firmware Manager</button>
@@ -1582,8 +1173,8 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
                 <div class="settings-box" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
                     <div>
-                        <h3 style="margin:0 0 4px 0; font-size:15px;">Installation &amp; Uninstall</h3>
-                        <p style="margin:0; color:var(--muted); font-size:13px;">Launch the themed Zandeck Studio uninstall menu with optional layout backup and clean data removal.</p>
+                        <h3 style="margin:0 0 4px 0; font-size:15px;">Uninstall</h3>
+                        <p style="margin:0; color:var(--muted); font-size:13px;">Open the uninstaller to back up your layouts or remove Zandeck from your PC.</p>
                     </div>
                     <button type="button" class="btn-accent" onclick="openUninstallMenu()">Uninstall Zandeck...</button>
                 </div>
@@ -1596,13 +1187,13 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 <div class="page-header-row">
                     <div>
                         <h1>Serial Console</h1>
-                        <p class="page-subtitle">Inspect live ESP32 serial output and send diagnostic commands.</p>
+                        <p class="page-subtitle">View live USB serial output and send commands to your pad.</p>
                     </div>
                 </div>
                 <div class="console-grid">
                     <div style="background: var(--terminal); border: 1px solid var(--border); border-radius: 12px; padding: 18px; height: 480px; display: flex; flex-direction: column; font-family: monospace;">
                         <div style="display: flex; justify-content: space-between; margin-bottom: 12px; color: var(--muted); font-size: 12px; font-weight: bold;">
-                            <span>Device Output</span><span style="cursor: pointer;" id="clear-console-btn">🗑️ Clear</span>
+                            <span>Device Output</span><span style="cursor: pointer;" id="clear-console-btn">Clear</span>
                         </div>
                         <div id="serial-output" style="flex: 1; overflow-y: auto; white-space: pre-wrap; font-size: 13px; color: #b5b5b5;">Waiting for data...</div>
                         <div style="display: flex; margin-top: 14px; gap: 10px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 5px 5px 5px 14px;">
@@ -1616,34 +1207,34 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                         <h4 class="section-heading" style="margin-bottom: 10px; flex-shrink: 0;">Quick Commands</h4>
                         <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px;">Core Control</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PING')">📞 <strong>PING</strong> - Test USB connection</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('STATUS')">📊 <strong>STATUS</strong> - Board, RAM, driver &amp; uptime</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('CALIBRATE')">🎛️ <strong>CALIBRATE</strong> - 4-corner touch calibration</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ROTATE')">🔄 <strong>ROTATE</strong> - Flip screen 180&deg;</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RESTART')">⚡ <strong>RESTART</strong> - Reboot macro pad</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('HELP')">❓ <strong>HELP</strong> - List all firmware commands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PING')"><strong>PING</strong> - Test USB connection</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('STATUS')"><strong>STATUS</strong> - Board, RAM, driver &amp; uptime</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('CALIBRATE')"><strong>CALIBRATE</strong> - 4-corner touch calibration</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ROTATE')"><strong>ROTATE</strong> - Flip screen 180&deg;</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RESTART')"><strong>RESTART</strong> - Reboot macro pad</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('HELP')"><strong>HELP</strong> - List all firmware commands</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Display &amp; Backlight</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('TEST')">🎨 <strong>TEST</strong> - Draw color-bar test screen</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('REINIT')">🔁 <strong>REINIT</strong> - Re-init display &amp; restore UI</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PINS')">📌 <strong>PINS</strong> - Print active TFT &amp; touch GPIOs</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL ON')">☀️ <strong>BL ON</strong> - Backlight 100%</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL 50')">🌤️ <strong>BL 50</strong> - Backlight 50%</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL OFF')">🌙 <strong>BL OFF</strong> - Turn backlight off</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('INV')">🌓 <strong>INV</strong> - Toggle color inversion</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('TEST')"><strong>TEST</strong> - Draw color-bar test screen</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('REINIT')"><strong>REINIT</strong> - Re-init display &amp; restore UI</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('PINS')"><strong>PINS</strong> - Print active TFT &amp; touch GPIOs</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL ON')"><strong>BL ON</strong> - Backlight 100%</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL 50')"><strong>BL 50</strong> - Backlight 50%</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('BL OFF')"><strong>BL OFF</strong> - Turn backlight off</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('INV')"><strong>INV</strong> - Toggle color inversion</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Display Drivers</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9488')">🖥️ <strong>DRV ILI9488</strong> - Switch driver to ILI9488</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ST7796')">🖥️ <strong>DRV ST7796</strong> - Switch driver to ST7796</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9486')">🖥️ <strong>DRV ILI9486</strong> - Switch driver to ILI9486</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9488')"><strong>DRV ILI9488</strong> - Switch driver to ILI9488</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ST7796')"><strong>DRV ST7796</strong> - Switch driver to ST7796</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('DRV ILI9486')"><strong>DRV ILI9486</strong> - Switch driver to ILI9486</div>
 
                             <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;">Hardware Diagnostics</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW')">🧪 <strong>RAW</strong> - 18-bit bit-bang RGB bands</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW16')">🧪 <strong>RAW16</strong> - 16-bit bit-bang RGB bands</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('SCAN')">🔍 <strong>SCAN</strong> - Test 6 common pinout swaps</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RSTTEST')">🔌 <strong>RSTTEST</strong> - Pulse each pin to find RESET</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ALLSCAN')">🧭 <strong>ALLSCAN</strong> - Try all 24 wire permutations</div>
-                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('READID')">🪪 <strong>READID</strong> - Read LCD controller chip ID</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW')"><strong>RAW</strong> - 18-bit bit-bang RGB bands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RAW16')"><strong>RAW16</strong> - 16-bit bit-bang RGB bands</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('SCAN')"><strong>SCAN</strong> - Test 6 common pinout swaps</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('RSTTEST')"><strong>RSTTEST</strong> - Pulse each pin to find RESET</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('ALLSCAN')"><strong>ALLSCAN</strong> - Try all 24 wire permutations</div>
+                            <div class="btn-accent" style="width:100%; text-align:left; padding:10px 12px;" onclick="sendQuickSerial('READID')"><strong>READID</strong> - Read LCD controller chip ID</div>
                         </div>
                     </div>
                 </div>
@@ -1658,7 +1249,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                             <button type="button" class="btn-accent" style="padding:4px 10px; font-size:12px;" onclick="switchNavPage('Devices')">&larr; Back to Devices</button>
                         </div>
                         <h1>Device Firmware</h1>
-                        <p class="page-subtitle">Keep your Zandeck macropad up to date with one click.</p>
+                        <p class="page-subtitle">Check your pad's firmware version and install updates.</p>
                     </div>
                 </div>
 
@@ -1798,7 +1389,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 <div class="page-header-row">
                     <div>
                         <h1>Icon Studio</h1>
-                        <p class="page-subtitle">Search 200,000+ open-source vector SVGs in one phrase - instant, free, zero rate limits, and auto-restyled to match your 6 Zandeck packs.</p>
+                        <p class="page-subtitle">Search and save icons styled to match your icon pack.</p>
                     </div>
                     <div style="font-size:12px; color:var(--muted); font-family:monospace;">
                         Active deck: <strong id="icon-studio-active-profile" style="color:var(--text);">Default Profile</strong>
@@ -1812,13 +1403,13 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                             <label class="input-label" for="icon-studio-prompt" style="font-weight:700; color:var(--text);">Search Any Icon (One Word or Short Sentence)</label>
                             <div class="icon-prompt-row">
                                 <input type="text" id="icon-studio-prompt" maxlength="240" placeholder='e.g. "skip forward", "youtube", "mic mute", "spotify", "gamepad"' style="flex:1;">
-                                <button type="button" class="btn-primary" id="icon-generate-btn" onclick="generateStudioIcon()" style="white-space:nowrap;">🔍 Find Icons</button>
+                                <button type="button" class="btn-primary" id="icon-generate-btn" onclick="generateStudioIcon()" style="white-space:nowrap;">Find Icons</button>
                             </div>
                             <div class="icon-error-box" id="icon-studio-error"></div>
                         </div>
 
                         <div>
-                            <div style="font-size:11px; color:var(--muted); font-weight:600;">Quick Picks (instant vector lookup)</div>
+                            <div style="font-size:11px; color:var(--muted); font-weight:600;">Quick Picks</div>
                             <div class="icon-starter-wrap" id="icon-studio-starters"></div>
                         </div>
 
@@ -1832,8 +1423,8 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
                         <div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <span style="font-size:12px; font-weight:700;">Auto-Restyle Pack</span>
-                                <span style="font-size:11px; color:var(--muted);">Instantly restyles matches into your 6 packs</span>
+                                <span style="font-size:12px; font-weight:700;">Icon Style</span>
+                                <span style="font-size:11px; color:var(--muted);">Match the look of your active icon pack</span>
                             </div>
                             <div class="icon-style-grid" id="icon-studio-styles"></div>
                         </div>
@@ -1896,9 +1487,9 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                         </div>
 
                         <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
-                            <button type="button" class="btn-accent" id="icon-save-lib-btn" onclick="saveStudioIconToLibrary()" disabled>💾 Save Icon</button>
+                            <button type="button" class="btn-accent" id="icon-save-lib-btn" onclick="saveStudioIconToLibrary()" disabled>Save Icon</button>
                             <button type="button" class="btn-accent" id="icon-download-btn" onclick="downloadStudioSvg()" disabled>⬇️ .SVG</button>
-                            <button type="button" class="btn-accent" onclick="openDeckAtTargetSlot()">🎛️ Open Deck</button>
+                            <button type="button" class="btn-accent" onclick="openDeckAtTargetSlot()">Open Deck</button>
                         </div>
                     </div>
                 </div>
@@ -2306,15 +1897,29 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             btn.innerText = submitLabel;
             const fresh = btn.cloneNode(true);
             btn.parentNode.replaceChild(fresh, btn);
-            fresh.addEventListener('click', () => {
+            let submitted = false;
+            const doSubmit = () => {
+                if (submitted) return;
                 const v = inp.value.trim();
                 if (!v) return;
+                submitted = true;
                 document.getElementById('custom-prompt-modal').style.display = 'none';
                 onSubmit(v);
-            });
+            };
+            fresh.addEventListener('click', doSubmit);
+            inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doSubmit(); } };
             document.getElementById('custom-prompt-modal').style.display = 'flex';
             inp.focus();
         }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            document.querySelectorAll('.modal-overlay').forEach(m => {
+                if (m && m.style.display === 'flex' && m.id !== 'onboarding-modal') {
+                    m.style.display = 'none';
+                }
+            });
+        });
 
         function pushUndoSnapshot() {
             undoStack.push(JSON.parse(JSON.stringify(currentLayout)));
@@ -2341,11 +1946,20 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             updateUndoButtons();
         };
 
+        function getActiveGridDims() {
+            const cols = Math.max(2, Math.min(6, Number(appSettings.grid_cols || 5)));
+            const rows = Math.max(2, Math.min(4, Number(appSettings.grid_rows || 3)));
+            return { cols, rows, total: cols * rows };
+        }
+
         // Grid, action shelf & quick controls
         function initGrid() {
             const grid = document.getElementById('macro-grid');
+            const { cols, rows, total } = getActiveGridDims();
+            grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            grid.dataset.dims = `${cols}x${rows}`;
             grid.innerHTML = '';
-            for (let i = 1; i <= 15; i++) {
+            for (let i = 1; i <= total; i++) {
                 const slot = document.createElement('div');
                 slot.className = 'grid-slot empty-slot';
                 slot.id = String(i);
@@ -2741,7 +2355,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             applyItem.className = 'dropdown-item';
             applyItem.style.color = 'var(--accent)';
             applyItem.style.fontWeight = '700';
-            applyItem.textContent = '✨ Apply Set to Current Pad';
+            applyItem.textContent = 'Apply Set to Current Pad';
             applyItem.onclick = () => { applyIconSetToCurrentProfile(); document.getElementById('dd-icons').classList.remove('open'); };
             dd.appendChild(applyItem);
         }
@@ -3035,6 +2649,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             document.querySelectorAll('.nav-tab, .mobile-nav-btn').forEach(n => n.classList.toggle('active', n.dataset.page === title));
             document.querySelectorAll('.app-page').forEach(p => p.classList.toggle('active', p.id === targetId));
             if (title === 'Devices') refreshDevicesList();
+            if (title === 'Profiles') refreshRunningWindowApps(false);
             if (title === 'Discord') refreshDiscordPage();
             if (title === 'Add-Ons') refreshAddons();
             if (title === 'Icon Studio') {
@@ -3482,6 +3097,8 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             const actionType = config.action || 'hotkey';
             document.getElementById('action-type-select').value = actionType;
             changeInspectorActionType(actionType);
+            loadLongPressIntoInspector(config);
+            loadDoubleTapIntoInspector(config);
 
             const args = config.args || [];
             if (actionType === 'webhook') {
@@ -3496,6 +3113,9 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 renderSequenceSteps();
             } else if (actionType === 'profile_swap') {
                 populateProfileTargetSelect(args[0] || '');
+            } else if (actionType === 'open_folder') {
+                document.getElementById('input-folder-id').value = args[0] || '';
+                document.getElementById('input-folder-name').value = args[1] || config.label || '';
             } else if (actionType === 'hotkey') {
                 setHotkeyFieldFromArray(args);
             } else if (actionType === 'widget') {
@@ -3644,6 +3264,12 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 newArgs = [currentSequenceSteps.map(s => ({ type: s.type, value: s.value || '' }))];
             } else if (actionType === 'profile_swap') {
                 newArgs = [document.getElementById('input-profile-target').value];
+            } else if (actionType === 'open_folder') {
+                const fName = (document.getElementById('input-folder-name').value || labelInput.value || 'Folder').trim();
+                const fId = (document.getElementById('input-folder-id').value || `f_${activeSlotId}_${Date.now() % 100000}`).trim();
+                newArgs = [fId, fName];
+            } else if (actionType === 'folder_back') {
+                newArgs = [];
             } else if (actionType === 'autoclicker') {
                 const btn = document.getElementById('input-ac-btn').value;
                 const cps = Math.min(50, Math.max(0.5, parseFloat(document.getElementById('input-ac-cps').value) || 10));
@@ -3716,12 +3342,14 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 args: newArgs,
                 image: finalImg,
                 iconKey: currentMainIconKey,
-                bg_image: currentMainBgImage
+                bg_image: currentMainBgImage,
+                long_press: buildLongPressPayload(),
+                double_tap: buildDoubleTapPayload()
             });
 
             const btn = document.getElementById('save-slot-btn');
-            btn.innerText = '✅ Saved';
-            setTimeout(() => { btn.innerText = '💾 Save Key'; }, 1000);
+            btn.innerText = 'Saved';
+            setTimeout(() => { btn.innerText = 'Save Key'; }, 1000);
         });
 
         document.getElementById('image-upload').addEventListener('change', async (e) => {
@@ -3850,7 +3478,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 const valHtml = meta.needsValue
                     ? `<input type="text" value="${String(step.value || '').replace(/"/g, '&quot;')}" placeholder="${meta.placeholder || ''}" oninput="updateSequenceStepValue(${idx}, this.value)">`
                     : '';
-                return `<div class="seq-step-card"><div class="seq-step-top"><span class="seq-step-badge">Step ${idx+1} · ${meta.label}</span><div class="seq-step-controls"><button type="button" class="seq-mini-btn" onclick="moveSequenceStep(${idx},-1)">⌃</button><button type="button" class="seq-mini-btn" onclick="moveSequenceStep(${idx},1)">⌄</button><button type="button" class="seq-mini-btn" onclick="removeSequenceStep(${idx})">🗑️</button></div></div><div class="seq-step-row"><select onchange="changeSequenceStepType(${idx}, this.value)">${opts}</select>${valHtml}</div></div>`;
+                return `<div class="seq-step-card"><div class="seq-step-top"><span class="seq-step-badge">Step ${idx+1} · ${meta.label}</span><div class="seq-step-controls"><button type="button" class="seq-mini-btn" onclick="moveSequenceStep(${idx},-1)">⌃</button><button type="button" class="seq-mini-btn" onclick="moveSequenceStep(${idx},1)">⌄</button><button type="button" class="seq-mini-btn" onclick="removeSequenceStep(${idx})">Delete</button></div></div><div class="seq-step-row"><select onchange="changeSequenceStepType(${idx}, this.value)">${opts}</select>${valHtml}</div></div>`;
             }).join('');
         }
         window.addSequenceStep = () => { currentSequenceSteps.push({ type: 'hotkey', value: '' }); renderSequenceSteps(); };
@@ -3893,19 +3521,6 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
         // Profiles Actions & Import
         window.openNewProfileModal = () => openPrompt('New Profile', 'Enter a name for your new macro layout.', 'e.g. Gaming Profile', 'Create Page', '', (name) => {
             wsSend({ type: 'add_profile', profile: name });
-        });
-
-        document.getElementById('import-json-input').addEventListener('change', async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            try {
-                const parsed = JSON.parse(await f.text());
-                wsSend({ type: 'import_config', data: parsed });
-                showToast('Imported configuration');
-            } catch {
-                customAlert('Import Failed', 'Please choose a valid pad_config.json file.');
-            }
-            e.target.value = '';
         });
 
         // Discord Endpoints
@@ -3983,7 +3598,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             const el = document.getElementById('discord-error-banner');
             if (!el) return;
             if (msg && String(msg).trim()) {
-                el.textContent = '⚠️ ' + String(msg).trim();
+                el.textContent = '' + String(msg).trim();
                 el.style.display = 'block';
             } else {
                 el.textContent = '';
@@ -4044,7 +3659,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             navigator.clipboard?.writeText('http://127.0.0.1');
             const ic = document.getElementById('copy-redirect-icon');
             ic.innerText = '✓';
-            setTimeout(() => { ic.innerText = '📋'; }, 1200);
+            setTimeout(() => { ic.innerText = 'Copy'; }, 1200);
         };
 
         // Serial Console
@@ -4082,7 +3697,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
         // Render Profiles Strip, Profiles Page & 5x3 Pad Grid
         function renderProfilesUI() {
-            const names = Object.keys(allProfiles);
+            const names = Object.keys(allProfiles).filter(n => !String(n).startsWith('__folder__'));
             const strip = document.getElementById('profile-tabs-strip');
             strip.innerHTML = '';
             names.forEach(pName => {
@@ -4102,30 +3717,56 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
 
             const cont = document.getElementById('profiles-list-container');
             cont.innerHTML = '';
+            const homeSel = document.getElementById('auto-switch-home-select');
+            if (homeSel) {
+                const curHome = String(appSettings.auto_switch_home_profile || '');
+                homeSel.innerHTML = '<option value="">Return: Last Active Deck</option>';
+                names.forEach(pName => {
+                    const opt = document.createElement('option');
+                    opt.value = pName;
+                    opt.textContent = `Return: ${pName}`;
+                    if (pName === curHome) opt.selected = true;
+                    homeSel.appendChild(opt);
+                });
+            }
             const defaultPrograms = ['chrome.exe', 'code.exe', 'obs64.exe', 'Discord.exe', 'Spotify.exe', 'Photoshop.exe'];
+            const runningExes = (cachedRunningWindowApps || []).map(a => a.exe).filter(Boolean);
             const savedCustomApps = Array.isArray(appSettings.custom_apps) ? appSettings.custom_apps : [];
 
+            const { cols: gridCols, rows: gridRows, total: gridTotal } = getActiveGridDims();
             names.forEach(pName => {
                 const isActive = pName === activeProfileName;
                 const slots = allProfiles[pName] || {};
+                const covered = new Set();
+                const miniItems = [];
                 let used = 0;
-                for (let i = 1; i <= 15; i++) if (slots[String(i)]?.action) used++;
+                for (let i = 1; i <= gridTotal; i++) {
+                    if (covered.has(i)) continue;
+                    const s = slots[String(i)];
+                    if (s && s.action) {
+                        const maxSpan = gridCols - ((i - 1) % gridCols);
+                        const rawSpan = Number(s.col_span || 1);
+                        const span = Math.max(1, Math.min(maxSpan, Number.isFinite(rawSpan) ? Math.floor(rawSpan) : 1));
+                        for (let k = 1; k < span; k++) covered.add(i + k);
+                        used += span;
+                        const bg = (s.color && s.color.startsWith('#')) ? s.color : 'var(--accent)';
+                        const spanStyle = span > 1 ? `grid-column: span ${span}; width: 100%;` : '';
+                        miniItems.push(`<span class="mini-pad-dot" style="background:${bg}; opacity:1; ${spanStyle}"></span>`);
+                    } else {
+                        miniItems.push(`<span class="mini-pad-dot" style="background:var(--border); opacity:0.35;"></span>`);
+                    }
+                }
+                const dotsHtml = miniItems.join('');
 
                 const card = document.createElement('div');
                 card.className = 'settings-box';
                 card.style.borderColor = isActive ? 'var(--accent)' : 'var(--border)';
                 card.style.display = 'flex'; card.style.flexDirection = 'column'; card.style.gap = '14px';
 
-                const dotsHtml = Array.from({ length: 15 }, (_, idx) => {
-                    const s = slots[String(idx + 1)];
-                    const bg = s?.action ? (s.color && s.color.startsWith('#') ? s.color : 'var(--accent)') : 'var(--border)';
-                    return `<span class="mini-pad-dot" style="background:${bg}; opacity:${s?.action ? 1 : 0.35};"></span>`;
-                }).join('');
-
                 const assignedApp = (appSettings.profile_apps || {})[pName] || '';
                 const seenLower = new Set();
                 const mergedPrograms = [];
-                [...defaultPrograms, ...savedCustomApps, ...(assignedApp ? [assignedApp] : [])].forEach(pr => {
+                [...runningExes, ...defaultPrograms, ...savedCustomApps, ...(assignedApp ? [assignedApp] : [])].forEach(pr => {
                     const clean = String(pr || '').trim();
                     if (!clean) return;
                     const low = clean.toLowerCase();
@@ -4139,15 +3780,15 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
                         <div>
                             <div class="prof-card-name" style="font-weight:700; font-size:15px;"></div>
-                            <div style="font-size:12px; color:var(--muted); margin-top:2px;">${used} of 15 keys used ${isActive ? '· <span style="color:#4ade80;">Active</span>' : ''}</div>
+                            <div style="font-size:12px; color:var(--muted); margin-top:2px;">${used} of ${gridTotal} keys used ${isActive ? '· <span style="color:#4ade80;">Active</span>' : ''}</div>
                         </div>
-                        <div class="mini-pad-map">${dotsHtml}</div>
+                        <div class="mini-pad-map" style="grid-template-columns: repeat(${gridCols}, 8px);">${dotsHtml}</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px; background:var(--bg); padding:8px 10px; border-radius:8px; border:1px solid var(--border);">
                         <span style="font-size:12px; color:var(--muted); white-space:nowrap;">Opened by</span>
                         <select class="prof-app-sel" style="flex:1; padding:6px; font-size:12px;"></select>
                     </div>
-                    <div class="prof-actions" style="display:flex; gap:8px; margin-top:auto;"></div>
+                    <div class="prof-actions" style="display:flex; flex-direction:column; gap:8px; margin-top:auto;"></div>
                 `;
                 card.querySelector('.prof-card-name').textContent = pName;
 
@@ -4167,10 +3808,10 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 addGroup.label = 'Add Custom App';
                 const browseOpt = document.createElement('option');
                 browseOpt.value = '__browse__';
-                browseOpt.textContent = '📂 Browse for .exe…';
+                browseOpt.textContent = 'Browse for .exe...';
                 const runningOpt = document.createElement('option');
                 runningOpt.value = '__running__';
-                runningOpt.textContent = '🪟 Pick from Running Apps…';
+                runningOpt.textContent = 'Pick from Running Apps...';
                 addGroup.appendChild(browseOpt);
                 addGroup.appendChild(runningOpt);
                 sel.appendChild(addGroup);
@@ -4197,36 +3838,51 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 const mainBtn = document.createElement('button');
                 mainBtn.type = 'button';
                 mainBtn.className = isActive ? 'btn-accent' : 'btn-primary';
-                mainBtn.style.flex = '1';
+                mainBtn.style.width = '100%';
                 mainBtn.textContent = isActive ? 'Showing on deck' : 'Load on deck ➔';
                 if (!isActive) mainBtn.onclick = () => wsSend({ type: 'switch_profile', profile: pName });
                 row.appendChild(mainBtn);
 
+                const subRow = document.createElement('div');
+                subRow.style.cssText = 'display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;';
+                const subBtnCss = 'padding:6px 4px; font-size:11.5px; text-align:center; justify-content:center; display:inline-flex; align-items:center; text-decoration:none;';
+
+                const expBtn = document.createElement('a');
+                expBtn.className = 'btn-accent';
+                expBtn.style.cssText = subBtnCss;
+                expBtn.title = 'Export shareable .zandeck bundle';
+                expBtn.textContent = 'Export';
+                expBtn.href = `/api/deck/export/${encodeURIComponent(pName)}`;
+                expBtn.download = `${pName}.zandeck`;
+                subRow.appendChild(expBtn);
+
                 const dupBtn = document.createElement('button');
-                dupBtn.type = 'button'; dupBtn.className = 'btn-accent'; dupBtn.title = 'Duplicate'; dupBtn.textContent = '📋';
+                dupBtn.type = 'button'; dupBtn.className = 'btn-accent'; dupBtn.style.cssText = subBtnCss; dupBtn.title = 'Duplicate page'; dupBtn.textContent = 'Copy';
                 dupBtn.onclick = () => {
                     let target = `${pName} Copy`, n = 2;
                     while (allProfiles[target]) target = `${pName} Copy ${n++}`;
                     wsSend({ type: 'duplicate_profile', source: pName, target });
                 };
-                row.appendChild(dupBtn);
+                subRow.appendChild(dupBtn);
 
                 const renBtn = document.createElement('button');
-                renBtn.type = 'button'; renBtn.className = 'btn-accent'; renBtn.title = 'Rename'; renBtn.textContent = '✏️';
+                renBtn.type = 'button'; renBtn.className = 'btn-accent'; renBtn.style.cssText = subBtnCss; renBtn.title = 'Rename page'; renBtn.textContent = 'Rename';
                 renBtn.onclick = () => openPrompt('Rename Page', `Choose a new name for "${pName}".`, pName, 'Rename', pName, (newName) => {
                     wsSend({ type: 'rename_profile', old_name: pName, new_name: newName });
                 });
-                row.appendChild(renBtn);
+                subRow.appendChild(renBtn);
 
                 const isLastPage = Object.keys(allProfiles).length <= 1;
                 const delBtn = document.createElement('button');
-                delBtn.type = 'button'; delBtn.className = 'btn-accent'; delBtn.title = isLastPage ? 'Clear all keys' : 'Delete page'; delBtn.textContent = '🗑️';
+                delBtn.type = 'button'; delBtn.className = 'btn-accent'; delBtn.style.cssText = subBtnCss + ' color:#f87171;'; delBtn.title = isLastPage ? 'Clear all keys' : 'Delete page'; delBtn.textContent = isLastPage ? 'Clear' : 'Delete';
                 delBtn.onclick = () => customConfirm(
                     isLastPage ? 'Clear Page' : 'Delete Page',
                     isLastPage ? `Clear all buttons on "${pName}"?` : `Delete "${pName}"?`,
                     () => { wsSend({ type: 'clear_profile', profile: pName }); }
                 );
-                row.appendChild(delBtn);
+                subRow.appendChild(delBtn);
+
+                row.appendChild(subRow);
 
                 cont.appendChild(card);
             });
@@ -4390,267 +4046,12 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             };
         }
 
-        const CORE_EXAMPLE_LAYOUTS = [
-            { id: 'streaming_obs',  name: 'Streaming & OBS Studio',        desc: 'OBS scenes, stream/record, Discord voice & Spotify' },
-            { id: 'video_editing',  name: 'Video Editing & Studio',        desc: 'Select, cut, ripple delete, timeline zoom, markers & export' },
-            { id: 'coding_dev',     name: 'Coding & Developer Workflow',   desc: 'Terminal, Git status/pull/push, debug, format & window snap' },
-            { id: 'everyday_media', name: 'Everyday Productivity & Media', desc: 'Media controls, snip, clipboard, window snap & Spotify' },
-            { id: 'system_monitor', name: 'System & Network Monitor',      desc: 'CPU/GPU load & temps, RAM, Disk, Net speed, Ping & IPs' }
-        ];
-
-        function buildExampleTemplate(templateId) {
-            const S = makeTemplateSlot;
-            if (templateId === 'streaming_obs') {
-                return {
-                    name: 'Streaming & OBS Studio',
-                    slots: {
-                        '1':  S('Scene 1\nMain',       'hotkey',         ['ctrl', 'shift', 'f1'],  '',        'camera'),
-                        '2':  S('Scene 2\nBRB',        'hotkey',         ['ctrl', 'shift', 'f2'],  '',        'camera'),
-                        '3':  S('Scene 3\nChatting',   'hotkey',         ['ctrl', 'shift', 'f3'],  '',        'camera'),
-                        '4':  S('Go Live\nStream',     'hotkey',         ['ctrl', 'shift', 'f9'],  '#d92020', 'globe_ext'),
-                        '5':  S('Record\nToggle',      'hotkey',         ['ctrl', 'shift', 'f10'], '#b91c1c', 'media'),
-                        '6':  S('Discord\nMute',       'discord_mute',   [],                       '#6d28d9', 'mute'),
-                        '7':  S('Discord\nDeafen',     'discord_deafen', [],                       '#6d28d9', 'deafen'),
-                        '8':  S('Noise\nFilter',       'discord_noise',  [],                       '',        'noise'),
-                        '9':  S('Discord\nVol +10%',   'discord_volume', ['up', 10],               '',        'vol_up'),
-                        '10': S('Discord\nVol -10%',   'discord_volume', ['down', 10],             '',        'vol_down'),
-                        '11': S('Save\nReplay',        'hotkey',         ['ctrl', 'shift', 'f11'], '#15803d', 'disk'),
-                        '12': S('Spotify\nPlay',       'spotify',        ['play_pause', ''],       '',        'spotify'),
-                        '13': S('Now\nPlaying',        'widget',         ['spotify_now'],          '',        'music'),
-                        '15': S('VC\nMembers',         'widget',         ['discord_vc'],           '',        'vc_users')
-                    }
-                };
-            }
-            if (templateId === 'video_editing') {
-                return {
-                    name: 'Video Editing & Studio',
-                    slots: {
-                        '1':  S('Select\nTool',        'hotkey', ['v'],                 '',        'clicker'),
-                        '2':  S('Razor\nCut',          'hotkey', ['ctrl', 'b'],         '#b91c1c', 'hotkey'),
-                        '3':  S('Ripple\nDelete',      'hotkey', ['shift', 'delete'],   '#991b1b', 'toggle'),
-                        '4':  S('Undo',                'hotkey', ['ctrl', 'z'],         '',        'prev_track'),
-                        '5':  S('Redo',                'hotkey', ['ctrl', 'shift', 'z'],'',        'next_track'),
-                        '6':  S('Zoom In\nTimeline',   'hotkey', ['ctrl', '='],         '',        'vol_up'),
-                        '7':  S('Zoom Out\nTimeline',  'hotkey', ['ctrl', '-'],         '',        'vol_down'),
-                        '8':  S('Fit\nTimeline',       'hotkey', ['shift', 'z'],        '',        'window'),
-                        '9':  S('Add\nMarker',         'hotkey', ['m'],                 '#b45309', 'channel'),
-                        '10': S('Play /\nPause',       'hotkey', ['space'],             '#15803d', 'media'),
-                        '11': S('Save\nProject',       'hotkey', ['ctrl', 's'],         '#15803d', 'disk'),
-                        '12': S('Export\nMedia',       'hotkey', ['ctrl', 'm'],         '#0369a1', 'launch'),
-                        '14': S('CPU\nLoad',           'widget', ['cpu'],               '',        'cpu'),
-                        '15': S('RAM\nUsage',          'widget', ['ram'],               '',        'ram')
-                    }
-                };
-            }
-            if (templateId === 'coding_dev') {
-                return {
-                    name: 'Coding & Developer Workflow',
-                    slots: {
-                        '1':  S('Toggle\nTerminal',    'hotkey',      ['ctrl', '`'],           '',        'hotkey'),
-                        '2':  S('Git\nStatus',         'sequence',    [[{ type: 'write', value: 'git status' }, { type: 'hotkey', value: 'enter' }]], '', 'service'),
-                        '3':  S('Git Pull',            'sequence',    [[{ type: 'write', value: 'git pull' },   { type: 'hotkey', value: 'enter' }]], '#0369a1', 'network'),
-                        '4':  S('Git Push',            'sequence',    [[{ type: 'write', value: 'git push' },   { type: 'hotkey', value: 'enter' }]], '#15803d', 'launch'),
-                        '5':  S('Run /\nDebug',        'hotkey',      ['f5'],                  '#15803d', 'media'),
-                        '6':  S('Format\nDoc',         'hotkey',      ['shift', 'alt', 'f'],   '',        'text'),
-                        '7':  S('Comment\nLine',       'hotkey',      ['ctrl', '/'],           '',        'hotkey'),
-                        '8':  S('Command\nPalette',    'hotkey',      ['ctrl', 'shift', 'p'],  '',        'multi'),
-                        '9':  S('Quick\nOpen',         'hotkey',      ['ctrl', 'p'],           '',        'folder'),
-                        '10': S('Localhost\n:3000',    'launch',      ['http://localhost:3000'], '',      'website'),
-                        '11': S('Snap\nLeft',          'window_ctrl', ['snap_left'],           '',        'window'),
-                        '12': S('Snap\nRight',         'window_ctrl', ['snap_right'],          '',        'window'),
-                        '13': S('Pin On\nTop',         'window_ctrl', ['always_on_top'],       '#6d28d9', 'window'),
-                        '14': S('CPU\nLoad',           'widget',      ['cpu'],                 '',        'cpu'),
-                        '15': S('Focus\nTimer',        'widget',      ['timer'],               '',        'timer')
-                    }
-                };
-            }
-            if (templateId === 'system_monitor') {
-                return {
-                    name: 'System & Network Monitor',
-                    slots: {
-                        '1':  S('CPU\nLoad',     'widget',       ['cpu'],           '',        'cpu'),
-                        '2':  S('CPU\nTemp',     'widget',       ['cpu_temp'],      '',        'cpu'),
-                        '3':  S('GPU\nLoad',     'widget',       ['gpu'],           '',        'gpu'),
-                        '4':  S('GPU\nTemp',     'widget',       ['gpu_temp'],      '',        'gpu'),
-                        '5':  S('RAM\nUsage',    'widget',       ['ram'],           '',        'ram'),
-                        '6':  S('Disk C:',       'widget',       ['disk', 'C:\\'],  '',        'disk'),
-                        '7':  S('Net\nSpeed',    'widget',       ['net_speed'],     '',        'network'),
-                        '8':  S('Ping\n1.1.1.1', 'widget',       ['ping', '1.1.1.1'], '',      'ping'),
-                        '9':  S('LAN IP',        'widget',       ['lan_ip'],        '',        'ip'),
-                        '10': S('Public\nIP',    'widget',       ['ext_ip'],        '',        'globe_ext'),
-                        '11': S('Uptime',        'widget',       ['uptime'],        '',        'uptime'),
-                        '12': S('Clock',         'widget',       ['time'],          '',        'clock'),
-                        '13': S('Timer',         'widget',       ['timer'],         '',        'timer'),
-                        '14': S('Terminal',      'launch',       ['wt.exe'],        '',        'launch'),
-                        '15': S('Lock PC',       'system_power', ['lock'],          '#991b1b', 'power')
-                    }
-                };
-            }
-            if (templateId === 'everyday_media') {
-                return {
-                    name: 'Everyday Productivity & Media',
-                    slots: {
-                        '1':  S('Prev\nTrack',       'hotkey',       ['previous track'],        '',        'prev_track'),
-                        '2':  S('Play /\nPause',     'hotkey',       ['play/pause media'],      '#15803d', 'media'),
-                        '3':  S('Next\nTrack',       'hotkey',       ['next track'],            '',        'next_track'),
-                        '4':  S('Vol Down',          'hotkey',       ['volume down'],           '',        'vol_down'),
-                        '5':  S('Vol Up',            'hotkey',       ['volume up'],             '',        'vol_up'),
-                        '6':  S('Mute\nAudio',       'hotkey',       ['volume mute'],           '#b91c1c', 'vol_mute'),
-                        '7':  S('Screen\nSnip',      'hotkey',       ['windows', 'shift', 's'], '',        'camera'),
-                        '8':  S('Clipboard\nHistory','hotkey',       ['windows', 'v'],          '',        'clipboard'),
-                        '9':  S('Snap\nLeft',        'window_ctrl',  ['snap_left'],             '',        'window'),
-                        '10': S('Snap\nRight',       'window_ctrl',  ['snap_right'],            '',        'window'),
-                        '11': S('Spotify\nNow',      'widget',       ['spotify_now'],           '',        'spotify'),
-                        '12': S('Clock',             'widget',       ['time'],                  '',        'clock'),
-                        '13': S('Disk C:',           'widget',       ['disk', 'C:\\'],          '',        'disk'),
-                        '14': S('Net\nSpeed',        'widget',       ['net_speed'],             '',        'network'),
-                        '15': S('Lock PC',           'system_power', ['lock'],                  '#991b1b', 'power')
-                    }
-                };
-            }
-            // Clean Default Starter layout
-            return {
-                name: 'Default Starter',
-                slots: {
-                    '1':  S('Prev\nTrack',     'hotkey',         ['previous track'],        '',        'prev_track'),
-                    '2':  S('Play /\nPause',   'hotkey',         ['play/pause media'],      '#15803d', 'media'),
-                    '3':  S('Next\nTrack',     'hotkey',         ['next track'],            '',        'next_track'),
-                    '4':  S('Vol Down',        'hotkey',         ['volume down'],           '',        'vol_down'),
-                    '5':  S('Vol Up',          'hotkey',         ['volume up'],             '',        'vol_up'),
-                    '6':  S('Mute\nAudio',     'hotkey',         ['volume mute'],           '#b91c1c', 'vol_mute'),
-                    '7':  S('Discord\nMute',   'discord_mute',   [],                        '#6d28d9', 'mute'),
-                    '8':  S('Discord\nDeafen', 'discord_deafen', [],                        '#6d28d9', 'deafen'),
-                    '9':  S('Screen\nSnip',    'hotkey',         ['windows', 'shift', 's'], '',        'camera'),
-                    '10': S('Browser',         'launch',         ['https://google.com'],    '',        'website'),
-                    '11': S('Clock',           'widget',         ['time'],                  '',        'clock'),
-                    '12': S('CPU\nLoad',       'widget',         ['cpu'],                   '',        'cpu'),
-                    '13': S('RAM\nUsage',      'widget',         ['ram'],                   '',        'ram'),
-                    '14': S('Timer',           'widget',         ['timer'],                 '',        'timer'),
-                    '15': S('Lock PC',         'system_power',   ['lock'],                  '#991b1b', 'power')
-                }
-            };
-        }
-
-        function renderExampleLayoutsDropdown() {
-            const menu = document.getElementById('example-layouts-dropdown');
-            if (!menu) return;
-            menu.textContent = '';
-
-            const addHeader = (text) => {
-                const h = document.createElement('div');
-                h.style.cssText = 'padding:6px 12px 4px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); border-top:1px solid var(--border); margin-top:4px;';
-                if (!menu.childElementCount) { h.style.borderTop = 'none'; h.style.marginTop = '0'; }
-                h.textContent = text;
-                menu.appendChild(h);
-            };
-
-            addHeader('Core Layouts');
-            CORE_EXAMPLE_LAYOUTS.forEach(item => {
-                const row = document.createElement('div');
-                row.className = 'dropdown-item';
-                row.onclick = () => addExampleTemplate(item.id);
-                row.innerHTML = `<div style="display:flex; flex-direction:column; gap:2px; white-space:normal;">` +
-                    `<strong style="font-size:12px;">${item.name}</strong>` +
-                    `<span style="font-size:11px; color:var(--muted);">${item.desc}</span>` +
-                    `</div>`;
-                menu.appendChild(row);
-            });
-
-            const addonBoards = [];
-            (installedAddons || []).forEach(addon => {
-                if (!addon || !addon.enabled || !Array.isArray(addon.example_boards)) return;
-                addon.example_boards.forEach(board => {
-                    if (board && board.slots && Object.keys(board.slots).length) {
-                        addonBoards.push({ addon, board });
-                    }
-                });
-            });
-
-            if (addonBoards.length) {
-                addHeader('Add-On Layouts');
-                addonBoards.forEach(({ addon, board }) => {
-                    const row = document.createElement('div');
-                    row.className = 'dropdown-item';
-                    row.onclick = () => addAddonExampleBoard(addon.id, board.id);
-                    const wrap = document.createElement('div');
-                    wrap.style.cssText = 'display:flex; flex-direction:column; gap:2px; white-space:normal;';
-                    const top = document.createElement('div');
-                    top.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px;';
-                    const title = document.createElement('strong');
-                    title.style.fontSize = '12px';
-                    title.textContent = board.name;
-                    const badge = document.createElement('span');
-                    badge.style.cssText = 'display:inline-flex; align-items:center; gap:4px; font-size:10px; color:var(--muted); background:var(--bg); border:1px solid var(--border); padding:1px 6px; border-radius:999px; flex-shrink:0;';
-                    const dot = document.createElement('span');
-                    dot.style.cssText = `width:6px; height:6px; border-radius:999px; background:${addon.color || 'var(--accent)'};`;
-                    badge.appendChild(dot);
-                    badge.appendChild(document.createTextNode(addon.name || addon.id));
-                    top.appendChild(title);
-                    top.appendChild(badge);
-                    const desc = document.createElement('span');
-                    desc.style.cssText = 'font-size:11px; color:var(--muted);';
-                    desc.textContent = board.description || '';
-                    wrap.appendChild(top);
-                    if (board.description) wrap.appendChild(desc);
-                    row.appendChild(wrap);
-                    menu.appendChild(row);
-                });
-            }
-        }
-
-        window.addAddonExampleBoard = function(addonId, boardId) {
-            document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('open'));
-            const addon = (installedAddons || []).find(a => a && a.enabled && a.id === addonId);
-            if (!addon || !Array.isArray(addon.example_boards)) return;
-            const board = addon.example_boards.find(b => b && b.id === boardId);
-            if (!board || !board.slots) return;
-            const setId = appSettings.icon_set || 'default';
-            const resolvedSlots = {};
-            Object.entries(board.slots).forEach(([sid, scfg]) => {
-                const copy = { ...scfg };
-                if (!copy.image && copy.iconKey) {
-                    copy.image = getIconDataUri(copy.iconKey, setId);
-                }
-                resolvedSlots[sid] = copy;
-            });
-            wsSend({
-                type: 'add_profile_with_slots',
-                profile: board.name,
-                slots: resolvedSlots
-            });
-            showToast(`Added "${board.name}" (${addon.name})`);
-        };
-
-        window.addExampleTemplate = function(templateId) {
-            document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('open'));
-            const tpl = buildExampleTemplate(templateId);
-            if (!tpl) return;
-            wsSend({
-                type: 'add_profile_with_slots',
-                profile: tpl.name,
-                slots: tpl.slots
-            });
-            showToast(`Added "${tpl.name}" layout page`);
-        };
-
-        window.confirmRestoreDefaultStarter = function() {
-            customConfirm(
-                'Restore Default Starter Profile?',
-                'Are you sure you want to add a clean Default Starter 15-key layout page? None of your existing layouts or custom profiles will be overwritten.',
-                () => {
-                    const tpl = buildExampleTemplate('default_starter');
-                    wsSend({
-                        type: 'add_profile_with_slots',
-                        profile: tpl.name,
-                        slots: tpl.slots
-                    });
-                    showToast('Added clean "Default Starter" layout page');
-                },
-                'Yes, Add Starter Page'
-            );
-        };
-
         function renderPadGrid() {
+            const gridEl = document.getElementById('macro-grid');
+            const { cols, rows, total } = getActiveGridDims();
+            if (gridEl && gridEl.dataset.dims !== `${cols}x${rows}`) {
+                initGrid();
+            }
             const chassisBody = document.querySelector('.chassis-body');
             const deckWp = (appSettings && appSettings.deck_wallpaper) ? String(appSettings.deck_wallpaper) : '';
             const btnOpacity = (appSettings && appSettings.button_opacity !== undefined && appSettings.button_opacity !== null)
@@ -4667,11 +4068,11 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             let assigned = 0;
             const coveredSlots = new Set();
             const resolvedSpans = {};
-            for (let i = 1; i <= 15; i++) {
+            for (let i = 1; i <= total; i++) {
                 if (coveredSlots.has(i)) continue;
                 const cmd = currentLayout[String(i)];
                 if (cmd && cmd.action) {
-                    const maxSpan = 5 - ((i - 1) % 5);
+                    const maxSpan = cols - ((i - 1) % cols);
                     const rawSpan = Number(cmd.col_span || 1);
                     const span = Math.max(1, Math.min(maxSpan, Number.isFinite(rawSpan) ? Math.floor(rawSpan) : 1));
                     if (span > 1) {
@@ -4681,9 +4082,18 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 }
             }
 
-            for (let i = 1; i <= 15; i++) {
+            for (let i = 1; i <= total; i++) {
                 const slot = document.getElementById(String(i));
                 if (!slot) continue;
+                const slotCfg = currentLayout[String(i)];
+                slot.ondblclick = () => {
+                    if (slotCfg && slotCfg.action === 'open_folder') {
+                        const fa = slotCfg.args || [];
+                        wsSend({ type: 'open_folder', folder_id: fa[0] || `f_${i}`, name: fa[1] || slotCfg.label || 'Folder' });
+                    } else if (slotCfg && slotCfg.action === 'folder_back') {
+                        wsSend({ type: 'folder_back', steps: 1 });
+                    }
+                };
                 slot.style.display = '';
                 slot.style.gridColumn = '';
                 slot.style.aspectRatio = '';
@@ -4830,9 +4240,10 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             const cname = document.getElementById('chassis-profile-name');
             if (cname) cname.textContent = activeProfileName;
             const ccount = document.getElementById('chassis-key-count');
-            if (ccount) ccount.textContent = `${assigned}/15 Keys · 5×3 Matrix`;
+            if (ccount) ccount.textContent = `${assigned}/${total} Keys · ${cols}×${rows} Matrix`;
             const idleSum = document.getElementById('idle-profile-summary');
-            if (idleSum) idleSum.textContent = `${activeProfileName} · ${assigned} of 15 keys configured`;
+            if (idleSum) idleSum.textContent = `${activeProfileName} · ${assigned} of ${total} keys configured`;
+            if (typeof refreshAllDevice3DScreens === 'function') refreshAllDevice3DScreens();
         }
 
         function connectWS() {
@@ -4853,7 +4264,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     const serialSel = document.getElementById('serial-port-select');
                     if (msg.status === 'connected') {
                         const portSuffix = msg.port ? ` (${msg.port})` : '';
-                        if (badge) { badge.innerHTML = `🟢 Connected${portSuffix}`; badge.style.color = '#4ade80'; }
+                        if (badge) { badge.innerHTML = `● Connected${portSuffix}`; badge.style.color = '#4ade80'; }
                         if (btn) { btn.innerText = 'Disconnect'; btn.className = 'btn-accent'; }
                         if (serialSel && msg.port) {
                             const hasOpt = Array.from(serialSel.options).some(o => o.value === msg.port);
@@ -4867,7 +4278,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                         }
                     } else {
                         if (badge) {
-                            badge.innerHTML = msg.status === 'error' ? '⚠️ Connection Failed' : '🔴 Not Connected (Auto-scanning...)';
+                            badge.innerHTML = msg.status === 'error' ? 'Connection Failed' : '● Not Connected (Auto-scanning...)';
                             badge.style.color = msg.status === 'error' ? 'var(--accent)' : 'var(--muted)';
                         }
                         if (btn) { btn.innerText = 'Connect'; btn.className = 'btn-primary'; }
@@ -4904,8 +4315,11 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                         allProfiles = { ...msg.profiles };
                     }
                     if (msg.active_profile) activeProfileName = msg.active_profile;
+                    if (Array.isArray(msg.folder_stack)) folderNavStack = msg.folder_stack;
                     renderExampleLayoutsDropdown();
-            renderProfilesUI();
+                    if (typeof maybeAutoOpenOnboarding === 'function') maybeAutoOpenOnboarding();
+                    renderProfilesUI();
+                    renderFolderBreadcrumb();
                     renderPadGrid();
                     populateIconTargetSlots();
                 }
@@ -5145,7 +4559,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 errBox.style.display = 'block';
             } finally {
                 btn.disabled = false;
-                btn.textContent = '🔍 Find Icons';
+                btn.textContent = 'Find Icons';
             }
         };
 
@@ -5295,7 +4709,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 delBtn.style.padding = '4px 6px';
                 delBtn.style.fontSize = '10px';
                 delBtn.style.color = 'var(--accent)';
-                delBtn.textContent = '🗑️';
+                delBtn.textContent = 'Delete';
                 delBtn.onclick = async () => {
                     await fetch(`/api/icons/custom/${encodeURIComponent(item.id)}`, { method: 'DELETE' }).catch(() => {});
                     await refreshCustomIcons();
@@ -5536,7 +4950,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                             refBtn.type = 'button';
                             refBtn.className = 'btn-accent';
                             refBtn.title = 'Refresh options';
-                            refBtn.textContent = '🔄';
+                            refBtn.textContent = '↻';
                             refBtn.onclick = async () => {
                                 try {
                                     const r = await fetch(`/api/addons/${encodeURIComponent(addon.id)}/options/${encodeURIComponent(f.source)}`);
@@ -5634,7 +5048,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                 });
                 const sum = document.createElement('summary');
                 sum.style.cssText = 'cursor:pointer; font-size:12px; font-weight:700; color:var(--accent); user-select:none;';
-                sum.textContent = `⚙ ${addon.name} Setup & Devices`;
+                sum.textContent = `${addon.name} Setup & Devices`;
                 outer.appendChild(sum);
             }
 
@@ -5761,7 +5175,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     errBox.style.display = 'block';
                     addonLoadErrors.forEach(e => {
                         const row = document.createElement('div');
-                        row.textContent = `⚠ ${e.file}: ${e.error}`;
+                        row.textContent = `${e.file}: ${e.error}`;
                         errBox.appendChild(row);
                     });
                 } else {
@@ -5798,7 +5212,7 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
                     img.alt = addon.name;
                     iconBox.appendChild(img);
                 } else {
-                    iconBox.textContent = '🧩';
+                    iconBox.textContent = '+';
                 }
 
                 const titleWrap = document.createElement('div');
@@ -6141,524 +5555,11 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
             } catch {}
         };
 
-        let devicesState = { active_device_id: '', latest_fw_version: '1.0.0', connected_count: 0, devices: [], available_models: [] };
-        let firmwareTargetDeviceId = '';
-        const _stlMeshCache = new Map();
-
-        function parseStlBuffer(buf) {
-            const dv = new DataView(buf);
-            let tris = [];
-            const isBinary = buf.byteLength >= 84 && (84 + dv.getUint32(80, true) * 50 === buf.byteLength);
-            if (isBinary) {
-                const count = dv.getUint32(80, true);
-                const step = count > 8000 ? Math.ceil(count / 8000) : 1;
-                for (let i = 0; i < count; i += step) {
-                    const off = 84 + i * 50;
-                    const nx = dv.getFloat32(off, true), ny = dv.getFloat32(off + 4, true), nz = dv.getFloat32(off + 8, true);
-                    const v1 = [dv.getFloat32(off + 12, true), dv.getFloat32(off + 16, true), dv.getFloat32(off + 20, true)];
-                    const v2 = [dv.getFloat32(off + 24, true), dv.getFloat32(off + 28, true), dv.getFloat32(off + 32, true)];
-                    const v3 = [dv.getFloat32(off + 36, true), dv.getFloat32(off + 40, true), dv.getFloat32(off + 44, true)];
-                    tris.push({ n: [nx, ny, nz], v: [v1, v2, v3] });
-                }
-            } else {
-                const txt = new TextDecoder().decode(buf);
-                const verts = [];
-                const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
-                let m;
-                while ((m = re.exec(txt)) !== null) {
-                    verts.push([parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
-                    if (verts.length === 3) {
-                        const [a, b, c] = verts;
-                        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-                        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-                        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-                        const nl = Math.hypot(nx, ny, nz) || 1;
-                        tris.push({ n: [nx / nl, ny / nl, nz / nl], v: [a, b, c] });
-                        verts.length = 0;
-                    }
-                }
-            }
-            if (!tris.length) return null;
-            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-            tris.forEach(t => t.v.forEach(([x, y, z]) => {
-                if (x < minX) minX = x; if (x > maxX) maxX = x;
-                if (y < minY) minY = y; if (y > maxY) maxY = y;
-                if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
-            }));
-            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
-            const scale = Math.max(maxX - minX, maxY - minY, maxZ - minZ) || 1;
-            tris.forEach(t => {
-                t.v = t.v.map(([x, y, z]) => [(x - cx) / scale, (y - cy) / scale, (z - cz) / scale]);
-            });
-            return tris;
-        }
-
-        async function loadStlMesh(url) {
-            if (!url || !url.toLowerCase().endsWith('.stl')) return null;
-            if (_stlMeshCache.has(url)) return _stlMeshCache.get(url);
-            try {
-                const res = await fetch(url);
-                if (!res.ok) { _stlMeshCache.set(url, null); return null; }
-                const mesh = parseStlBuffer(await res.arrayBuffer());
-                _stlMeshCache.set(url, mesh);
-                return mesh;
-            } catch {
-                _stlMeshCache.set(url, null);
-                return null;
-            }
-        }
-
-        function buildFallbackStandMesh() {
-            const tris = [];
-            const pushQuad = (a, b, c, d, role) => {
-                const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-                const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-                const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-                const nl = Math.hypot(nx, ny, nz) || 1;
-                const n = [nx / nl, ny / nl, nz / nl];
-                tris.push({ n, v: [a, b, c], role }, { n, v: [a, c, d], role });
-            };
-            const W = 0.52, H = 0.34, D_bot = 0.24, D_top = 0.09, tilt = 0.14;
-            const flb = [-W, -H * 0.55, D_bot], frb = [W, -H * 0.55, D_bot];
-            const flt = [-W, H * 0.55, D_bot - tilt], frt = [W, H * 0.55, D_bot - tilt];
-            const blb = [-W, -H * 0.55, -D_bot], brb = [W, -H * 0.55, -D_bot];
-            const blt = [-W, H * 0.55, -D_top], brt = [W, H * 0.55, -D_top];
-            pushQuad(flb, frb, frt, flt, 'bezel');
-            pushQuad(brb, blb, blt, brt, 'body');
-            pushQuad(flt, frt, brt, blt, 'body');
-            pushQuad(blb, flb, flt, blt, 'body');
-            pushQuad(frb, brb, brt, frt, 'body');
-            pushQuad(blb, brb, frb, flb, 'body');
-            const sw = W * 0.84, sh = H * 0.42;
-            const s1 = [-sw, -sh * 0.95, D_bot - 0.015], s2 = [sw, -sh * 0.95, D_bot - 0.015];
-            const s3 = [sw, sh * 1.05, D_bot - tilt + 0.015], s4 = [-sw, sh * 1.05, D_bot - tilt + 0.015];
-            pushQuad(s1, s2, s3, s4, 'screen');
-            return tris;
-        }
-        const _FALLBACK_PAD_MESH = buildFallbackStandMesh();
-
-        function mountDevice3DCanvas(canvas, device) {
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
-            const W = canvas.clientWidth || 290;
-            const H = canvas.clientHeight || 156;
-            canvas.width = Math.round(W * dpr);
-            canvas.height = Math.round(H * dpr);
-            ctx.scale(dpr, dpr);
-
-            let yaw = -0.38, pitch = 0.28;
-            let dragging = false, lastX = 0, lastY = 0;
-            let mesh = _FALLBACK_PAD_MESH;
-            let isRealStl = false;
-
-            const accentHex = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#d92020';
-
-            function render() {
-                ctx.clearRect(0, 0, W, H);
-                const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, 10, W * 0.5, H * 0.5, W * 0.65);
-                grad.addColorStop(0, device.connected ? 'rgba(74,222,128,0.12)' : 'rgba(148,163,184,0.08)');
-                grad.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, 0, W, H);
-
-                const cy = Math.cos(yaw), sy = Math.sin(yaw);
-                const cp = Math.cos(pitch), sp = Math.sin(pitch);
-                const scale = Math.min(W, H) * (isRealStl ? 0.92 : 1.08);
-                const cx = W / 2, cy0 = H / 2 + 4;
-                const lx = 0.45, ly = 0.72, lz = 0.55;
-                const ll = Math.hypot(lx, ly, lz);
-
-                const proj = [];
-                for (let i = 0; i < mesh.length; i++) {
-                    const t = mesh[i];
-                    const pts = t.v.map(([x, y, z]) => {
-                        const rx = x * cy + z * sy;
-                        const rz = -x * sy + z * cy;
-                        const ry = y * cp - rz * sp;
-                        const fz = y * sp + rz * cp;
-                        const persp = 2.4 / (2.4 - fz);
-                        return [cx + rx * scale * persp, cy0 - ry * scale * persp, fz];
-                    });
-                    const ux = pts[1][0] - pts[0][0], uy = pts[1][1] - pts[0][1];
-                    const vx = pts[2][0] - pts[0][0], vy = pts[2][1] - pts[0][1];
-                    if (isRealStl && (ux * vy - uy * vx) > 0) continue;
-                    const rnx = t.n[0] * cy + t.n[2] * sy;
-                    const rnz = -t.n[0] * sy + t.n[2] * cy;
-                    const rny = t.n[1] * cp - rnz * sp;
-                    const fnz = t.n[1] * sp + rnz * cp;
-                    const diff = Math.max(0.18, (rnx * lx + rny * ly + fnz * lz) / ll);
-                    const avgZ = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
-                    proj.push({ pts, diff, avgZ, role: t.role || 'body' });
-                }
-                proj.sort((a, b) => a.avgZ - b.avgZ);
-
-                for (let i = 0; i < proj.length; i++) {
-                    const p = proj[i];
-                    ctx.beginPath();
-                    ctx.moveTo(p.pts[0][0], p.pts[0][1]);
-                    ctx.lineTo(p.pts[1][0], p.pts[1][1]);
-                    ctx.lineTo(p.pts[2][0], p.pts[2][1]);
-                    ctx.closePath();
-                    if (p.role === 'screen') {
-                        ctx.fillStyle = device.connected ? '#131a26' : '#0f1218';
-                        ctx.fill();
-                        ctx.strokeStyle = device.connected ? accentHex : 'rgba(255,255,255,0.14)';
-                        ctx.lineWidth = 1.2;
-                        ctx.stroke();
-                    } else {
-                        const base = p.role === 'bezel' ? 42 : 58;
-                        const shade = Math.min(220, Math.round(base + p.diff * 95));
-                        ctx.fillStyle = `rgb(${shade},${shade},${Math.min(230, shade + 6)})`;
-                        ctx.fill();
-                        if (!isRealStl) {
-                            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-                            ctx.lineWidth = 0.8;
-                            ctx.stroke();
-                        }
-                    }
-                }
-            }
-
-            canvas.onpointerdown = (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); };
-            canvas.onpointermove = (e) => {
-                if (!dragging) return;
-                yaw += (e.clientX - lastX) * 0.012;
-                pitch = Math.max(-0.9, Math.min(1.1, pitch + (e.clientY - lastY) * 0.012));
-                lastX = e.clientX; lastY = e.clientY;
-                render();
-            };
-            canvas.onpointerup = () => { dragging = false; };
-            render();
-
-            if (device.model_3d_url) {
-                loadStlMesh(device.model_3d_url).then(loaded => {
-                    if (loaded && loaded.length) {
-                        mesh = loaded;
-                        isRealStl = true;
-                        render();
-                    }
-                });
-            }
-        }
-
-        function updateHeaderDevicePill() {
-            const hdrBtn = document.getElementById('header-usb-btn');
-            const hdrLbl = document.getElementById('header-usb-label');
-            if (!hdrBtn || !hdrLbl) return;
-            const n = Number(devicesState.connected_count || 0);
-            if (n > 0) {
-                hdrBtn.classList.add('connected');
-                hdrLbl.textContent = n === 1 ? '1 Device Connected' : `${n} Devices Connected`;
-            } else {
-                hdrBtn.classList.remove('connected');
-                hdrLbl.textContent = 'No Device';
-            }
-        }
-
-        function renderDeckDeviceSwitcher() {
-            const wrap = document.getElementById('deck-device-switcher-wrap');
-            const sel = document.getElementById('deck-device-select');
-            if (!wrap || !sel) return;
-            const devs = devicesState.devices || [];
-            if (devs.length <= 1) {
-                wrap.style.display = 'none';
-                return;
-            }
-            wrap.style.display = 'flex';
-            sel.innerHTML = '';
-            devs.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = `${d.connected ? '● ' : '○ '}${d.name}`;
-                if (d.id === devicesState.active_device_id) opt.selected = true;
-                sel.appendChild(opt);
-            });
-        }
-
-        function renderDevicesGrid() {
-            const grid = document.getElementById('devices-grid');
-            if (!grid) return;
-            grid.innerHTML = '';
-            const devs = devicesState.devices || [];
-            devs.forEach(dev => {
-                const card = document.createElement('div');
-                card.className = 'settings-box';
-                card.style.cssText = `margin:0; padding:0; overflow:hidden; display:flex; flex-direction:column; border-color:${dev.is_active ? 'var(--accent)' : 'var(--border)'};`;
-
-                const connBg = dev.connected ? 'rgba(74,222,128,0.16)' : 'rgba(148,163,184,0.14)';
-                const connCol = dev.connected ? '#4ade80' : 'var(--muted)';
-                const connText = dev.connected ? 'Connected' : 'Disconnected';
-
-                let fwText = 'Offline', fwCol = 'var(--muted)', fwBg = 'rgba(148,163,184,0.12)';
-                if (dev.fw_status === 'up_to_date') {
-                    fwText = `Up to date · v${dev.fw_version}`;
-                    fwCol = '#4ade80'; fwBg = 'rgba(74,222,128,0.14)';
-                } else if (dev.fw_status === 'update_available') {
-                    fwText = `Update available · v${dev.latest_fw_version}`;
-                    fwCol = '#fbbf24'; fwBg = 'rgba(251,191,36,0.16)';
-                } else if (dev.connected) {
-                    fwText = 'Firmware ready';
-                    fwCol = '#38bdf8'; fwBg = 'rgba(56,189,248,0.15)';
-                }
-
-                card.innerHTML = `
-                    <div style="position:relative; height:164px; background:var(--bg); border-bottom:1px solid var(--border);">
-                        <canvas class="device-3d-canvas" style="width:100%; height:100%; display:block; cursor:grab;" title="Drag to rotate 3D preview"></canvas>
-                        <span style="position:absolute; top:10px; left:10px; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:${connBg}; color:${connCol};">${connText}</span>
-                        ${dev.is_active ? '<span style="position:absolute; top:10px; right:10px; font-size:10px; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--accent); color:#fff;">Active</span>' : ''}
-                    </div>
-                    <div style="padding:14px 16px; display:flex; flex-direction:column; gap:10px; flex:1;">
-                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                            <div>
-                                <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(dev.name)}</div>
-                                <div style="font-size:12px; color:var(--muted); margin-top:2px;">${escapeHtml(dev.model_name)} &middot; ${dev.profile_count} ${dev.profile_count === 1 ? 'layout' : 'layouts'}</div>
-                            </div>
-                        </div>
-                        <div>
-                            <span style="display:inline-block; font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; background:${fwBg}; color:${fwCol};">${escapeHtml(fwText)}</span>
-                        </div>
-                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:auto; padding-top:8px; border-top:1px solid var(--border);">
-                            <button type="button" class="btn-primary" style="flex:1; padding:7px 10px; font-size:12px;" onclick="configureDevice('${dev.id}')">Configure</button>
-                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="openDeviceFirmware('${dev.id}')">${dev.fw_status === 'update_available' ? 'Update' : 'Firmware'}</button>
-                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="renameDevicePrompt('${dev.id}')">Rename</button>
-                            <button type="button" class="btn-accent" style="padding:7px 10px; font-size:12px;" onclick="openDeviceSettingsModal('${dev.id}')">Settings</button>
-                        </div>
-                    </div>
-                `;
-                grid.appendChild(card);
-                const canvas = card.querySelector('.device-3d-canvas');
-                requestAnimationFrame(() => mountDevice3DCanvas(canvas, dev));
-            });
-        }
-
-        function applyDevicesPayload(data) {
-            if (!data || !Array.isArray(data.devices)) return;
-            devicesState = data;
-            updateHeaderDevicePill();
-            renderDeckDeviceSwitcher();
-            renderDevicesGrid();
-            updateConsumerFirmwareView();
-        }
-
-        window.refreshDevicesList = async function() {
-            try {
-                const r = await fetch('/api/devices');
-                if (!r.ok) return;
-                applyDevicesPayload(await r.json());
-            } catch {}
-        };
-
-        window.selectActiveDevice = async function(deviceId) {
-            if (!deviceId) return;
-            try {
-                const r = await fetch('/api/devices/select', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ device_id: deviceId })
-                });
-                const d = await r.json();
-                if (r.ok) {
-                    applyDevicesPayload(d);
-                    const dev = (d.devices || []).find(x => x.id === deviceId);
-                    if (dev) showToast(`Switched to ${dev.name}`);
-                }
-            } catch {}
-        };
-
-        window.configureDevice = async function(deviceId) {
-            if (deviceId && deviceId !== devicesState.active_device_id) {
-                await selectActiveDevice(deviceId);
-            }
-            switchNavPage('Editor');
-        };
-
-        window.openAddDeviceModal = function() {
-            const m = document.getElementById('add-device-modal');
-            const inp = document.getElementById('add-dev-name');
-            if (inp) inp.value = '';
-            if (m) m.style.display = 'flex';
-        };
-        window.closeAddDeviceModal = function() {
-            const m = document.getElementById('add-device-modal');
-            if (m) m.style.display = 'none';
-        };
-        window.submitAddDevice = async function() {
-            const name = (document.getElementById('add-dev-name')?.value || '').trim();
-            const model = document.getElementById('add-dev-model')?.value || 'rp2040-zero';
-            try {
-                const r = await fetch('/api/devices/add', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, model })
-                });
-                const d = await r.json();
-                if (r.ok) {
-                    applyDevicesPayload(d);
-                    closeAddDeviceModal();
-                    showToast('Device added');
-                }
-            } catch {}
-        };
-
-        window.renameDevicePrompt = async function(deviceId) {
-            const dev = (devicesState.devices || []).find(x => x.id === deviceId);
-            if (!dev) return;
-            const next = await customPrompt('Rename Device', 'Enter a new name for this macropad:', dev.name);
-            if (!next || !next.trim() || next.trim() === dev.name) return;
-            try {
-                const r = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/update`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: next.trim() })
-                });
-                if (r.ok) {
-                    applyDevicesPayload(await r.json());
-                    showToast(`Renamed to ${next.trim()}`);
-                }
-            } catch {}
-        };
-
-        window.openDeviceSettingsModal = function(deviceId) {
-            const dev = (devicesState.devices || []).find(x => x.id === deviceId);
-            if (!dev) return;
-            document.getElementById('dev-set-id').value = dev.id;
-            document.getElementById('dev-set-title').textContent = dev.name;
-            document.getElementById('dev-set-sub').textContent = `${dev.model_name} · ${dev.connected ? 'Connected' : 'Disconnected'}`;
-            document.getElementById('dev-set-name').value = dev.name;
-            document.getElementById('dev-set-model').value = dev.model;
-            document.getElementById('dev-set-brightness').value = dev.brightness ?? 100;
-            document.getElementById('dev-set-brightness-val').textContent = `${dev.brightness ?? 100}%`;
-            document.getElementById('dev-set-rotation').value = String(dev.rotation || 1);
-            const connBtn = document.getElementById('dev-set-conn-btn');
-            if (connBtn) connBtn.textContent = dev.connected ? 'Disconnect' : 'Connect';
-            const delBtn = document.getElementById('dev-set-delete-btn');
-            if (delBtn) delBtn.style.display = (devicesState.devices || []).length > 1 ? 'inline-flex' : 'none';
-            document.getElementById('device-settings-modal').style.display = 'flex';
-        };
-        window.closeDeviceSettingsModal = function() {
-            const m = document.getElementById('device-settings-modal');
-            if (m) m.style.display = 'none';
-        };
-        window.saveDeviceSettingsModal = async function() {
-            const did = document.getElementById('dev-set-id').value;
-            const body = {
-                name: document.getElementById('dev-set-name').value.trim(),
-                model: document.getElementById('dev-set-model').value,
-                brightness: Number(document.getElementById('dev-set-brightness').value || 100),
-                rotation: Number(document.getElementById('dev-set-rotation').value || 1),
-            };
-            try {
-                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/update`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body)
-                });
-                if (r.ok) {
-                    applyDevicesPayload(await r.json());
-                    closeDeviceSettingsModal();
-                    showToast('Device settings saved');
-                }
-            } catch {}
-        };
-        window.calibrateSelectedModalDevice = async function() {
-            const did = document.getElementById('dev-set-id').value;
-            try {
-                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/calibrate`, { method: 'POST' });
-                const d = await r.json();
-                if (!r.ok) customAlert('Device Offline', d.message || 'Connect this device over USB first.');
-                else showToast(d.message);
-            } catch {}
-        };
-        window.toggleSelectedModalDeviceConn = async function() {
-            const did = document.getElementById('dev-set-id').value;
-            const dev = (devicesState.devices || []).find(x => x.id === did);
-            if (!dev) return;
-            const ep = dev.connected ? 'disconnect' : 'connect';
-            try {
-                const r = await fetch(`/api/devices/${encodeURIComponent(did)}/${ep}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ port: 'AUTO' })
-                });
-                const d = await r.json();
-                if (r.ok) {
-                    applyDevicesPayload(d);
-                    openDeviceSettingsModal(did);
-                    showToast(dev.connected ? 'Disconnected' : 'Connected');
-                } else {
-                    customAlert('Connection', d.message || 'Could not reach device.');
-                }
-            } catch {}
-        };
-        window.deleteSelectedModalDevice = async function() {
-            const did = document.getElementById('dev-set-id').value;
-            const dev = (devicesState.devices || []).find(x => x.id === did);
-            if (!dev) return;
-            if (!await customConfirm('Remove Device', `Remove "${dev.name}" and its saved layouts?`)) return;
-            try {
-                const r = await fetch(`/api/devices/${encodeURIComponent(did)}`, { method: 'DELETE' });
-                const d = await r.json();
-                if (r.ok) {
-                    applyDevicesPayload(d);
-                    closeDeviceSettingsModal();
-                    showToast(`Removed ${dev.name}`);
-                } else {
-                    customAlert('Cannot Remove', d.message || 'Failed to remove device.');
-                }
-            } catch {}
-        };
-
-        window.openDeviceFirmware = function(deviceId) {
-            firmwareTargetDeviceId = deviceId || devicesState.active_device_id;
-            const dev = (devicesState.devices || []).find(x => x.id === firmwareTargetDeviceId);
-            if (dev) {
-                const bSel = document.getElementById('flasher-board-select');
-                if (bSel && dev.model) {
-                    bSel.value = dev.model;
-                    onFlasherBoardChange();
-                }
-            }
-            switchNavPage('Firmware Flasher');
-        };
-
-        function updateConsumerFirmwareView() {
-            const devs = devicesState.devices || [];
-            const dev = devs.find(x => x.id === (firmwareTargetDeviceId || devicesState.active_device_id)) || devs[0];
-            const nameEl = document.getElementById('fw-consumer-device-name');
-            const pillEl = document.getElementById('fw-consumer-status-pill');
-            const verEl = document.getElementById('fw-consumer-version-line');
-            const btnEl = document.getElementById('flasher-go-btn');
-            if (!dev || !nameEl || !pillEl || !verEl || !btnEl) return;
-
-            nameEl.textContent = `${dev.name} (${dev.model_name})`;
-            if (dev.fw_status === 'up_to_date') {
-                pillEl.textContent = '✓ Up to date';
-                pillEl.style.background = 'rgba(74,222,128,0.16)';
-                pillEl.style.color = '#4ade80';
-                verEl.textContent = `Installed firmware v${dev.fw_version} is the latest available version.`;
-                btnEl.textContent = 'Reinstall Firmware';
-            } else if (dev.fw_status === 'update_available') {
-                pillEl.textContent = '↑ Update available';
-                pillEl.style.background = 'rgba(251,191,36,0.18)';
-                pillEl.style.color = '#fbbf24';
-                verEl.textContent = `Version v${dev.latest_fw_version} is ready to install (currently on v${dev.fw_version}).`;
-                btnEl.textContent = 'Update Firmware';
-            } else if (dev.connected) {
-                pillEl.textContent = 'Ready to install';
-                pillEl.style.background = 'rgba(56,189,248,0.16)';
-                pillEl.style.color = '#38bdf8';
-                verEl.textContent = `Connected and ready to install Zandeck firmware v${dev.latest_fw_version}.`;
-                btnEl.textContent = 'Install Firmware';
-            } else {
-                pillEl.textContent = 'Not connected';
-                pillEl.style.background = 'rgba(148,163,184,0.16)';
-                pillEl.style.color = 'var(--muted)';
-                verEl.textContent = `Plug in your ${dev.model_name} via USB to install or update to firmware v${dev.latest_fw_version}.`;
-                btnEl.textContent = 'Install Firmware';
-            }
-        }
-
+    </script>
+    <script src=/static/js/example_boards.js></script>
+    <script src=/static/js/webgl_devices.js></script>
+    <script src=/static/js/onboarding_dev.js></script>
+    <script>
         // Boot
         initGrid();
         applySettings(appSettings);
@@ -6666,6 +5567,8 @@ def poll_widget(widget_id, params, ctx): return "Line 1\nLine 2"</pre>
         renderFlasherWiring();
         connectWS();
         refreshDevicesList();
+        checkForAppUpdates(false);
+        initDevSandbox();
         refreshDiscordPage();
         refreshCustomIcons();
         refreshAddons();

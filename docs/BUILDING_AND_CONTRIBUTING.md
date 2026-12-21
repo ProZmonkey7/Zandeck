@@ -1,10 +1,41 @@
-# Building from Source, Packaging & Troubleshooting
+# Building, Testing & Troubleshooting
+
+Everything you need if you want to run Zandeck from source, poke around the codebase, run tests, or build your own `Zandeck-Setup.exe`.
+
+---
+
+## Project Layout
+
+```text
+Macro-Pad/
+├── desktop_app.py             # PyQt6 + QtWebEngine desktop shell & tray icon
+├── main.py                    # FastAPI server, WebSocket hub, devices, macros, add-on host
+├── esp32_bridge.py            # USB serial sync, dynamic screen geometry, image renderer, flasher
+├── audio_switch.py            # Windows audio device & per-app volume control (pycaw)
+├── server/
+│   ├── bundles.py             # .zandeck export/import, diagnostics zip, update & marketplace helpers
+│   ├── discord_ipc.py         # Discord named-pipe / socket IPC transport & voice parser
+│   └── system_utils.py        # Windows active-window detection & running-apps picker
+├── static/
+│   ├── config.html            # Main Studio UI
+│   ├── css/studio.css         # Studio stylesheet
+│   ├── js/
+│   │   ├── example_boards.js  # Built-in starter layout templates
+│   │   ├── webgl_devices.js   # 3D STL parser, WebGL device cards, live screen mirror, firmware UI
+│   │   └── onboarding_dev.js  # First-Run Onboarding Wizard & Add-On Marketplace browser
+│   ├── models/*.stl           # 3D hardware enclosure models for the Devices tab
+│   ├── logo.svg / icon.png / zandeck.ico
+├── addons/                    # Drop-in Python add-ons + _addon_template.py
+├── firmware/                  # PlatformIO firmware (RP2040-Zero, ESP32-WROOM, S2, S3, CYD, Guition)
+├── tests/test_smoke.py        # Automated unittest smoke suite
+├── registry.json              # Official Add-On Marketplace catalog
+├── zandeck.spec               # PyInstaller spec
+└── build_installer.bat        # Windows installer build script (Inno Setup)
+```
 
 ---
 
 ## Running from Source
-
-Requires **Python 3.10+** on Windows.
 
 ```powershell
 git clone https://github.com/ProZmonkey7/Zandeck.git
@@ -15,66 +46,67 @@ pip install -r requirements-desktop.txt
 python desktop_app.py
 ```
 
-- `desktop_app.py` starts the local FastAPI/WebSocket backend on a free port and opens the PyQt6 WebEngine desktop shell.
-- You can also open the web UI or mobile/tablet simulator directly in a browser at the local address printed in the Console.
+By default, running from source reads and writes your live `%APPDATA%\Zandeck` folder (`pad_config.json`, `uploads/`, `zandeck.log`) while loading `addons/` directly from the repo. That way you can test changes 1:1 without rebuilding the installer every time.
 
----
-
-## Building the Windows Installer (`build_installer.bat`)
-
-Packaging requires **Python 3.10+** (with `venv` set up) and **[Inno Setup 6 or 7](https://jrsoftware.org/isinfo.php)**.
+If you want a clean sandbox data folder for testing, set `ZANDECK_DATA_DIR` before launching:
 
 ```powershell
-# Full build (runs PyInstaller on zandeck.spec + Inno Setup + custom themed wrapper)
-.\build_installer.bat
-
-# Quick build (reuses existing dist\Zandeck\Zandeck.exe; syncs static\, addons\, firmware\)
-.\build_installer.bat --quick
-
-# Full build + pre-compiled ESP32 firmware binaries bundled into the installer
-.\build_installer.bat --with-firmware
-
-# Non-interactive (CI / scripts)
-.\build_installer.bat --no-pause
+$env:ZANDECK_DATA_DIR = "C:\temp\zandeck_test"
+.\venv\Scripts\python.exe desktop_app.py
 ```
-
-The single-file installer is written to `installer_out\Zandeck-Setup.exe`.
-
-### When to Use Full vs. `--quick`
-- **Use `--quick`** when you only edited files inside `static/`, `addons/`, or `firmware/src/`. It copies those assets into `dist\Zandeck\_internal\` and skips the slow PyInstaller re-bundle of `Zandeck.exe`.
-- **Use a full build (`.\build_installer.bat`)** whenever you edit core Python files compiled into `Zandeck.exe` - specifically `main.py`, `desktop_app.py`, `esp32_bridge.py`, `audio_switch.py`, or `zandeck.spec`.
 
 ---
 
-## User Data & Uninstall Preservation
+## Running Automated Tests
 
-Zandeck keeps user data **outside** the program install directory (in `%APPDATA%\Zandeck\`):
-- `config.json` - all profiles/decks, themes, glass wallpaper/opacity/blur settings, Discord credentials/tokens, and disabled add-on list.
-- `addons/` and `addons/.data/<addon_id>/` - user-installed add-ons and per-add-on saved state (device IPs, tokens, script tasks).
-- `pio_workspace/` - cached PlatformIO build workspace used by the built-in Flasher.
+Zandeck uses Python's built-in `unittest` (zero extra test dependencies needed, and it never touches your real `pad_config.json`):
 
-When uninstalling via the custom uninstaller (`uninstaller_ui.py`), you can choose to **keep your pad layouts and Discord config**, so reinstalling or upgrading to a newer `Zandeck-Setup.exe` preserves all your decks and add-on settings automatically.
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+What the suite checks:
+- Every core Python file (`main.py`, `server/*.py`, `esp32_bridge.py`, etc.) and every add-on in `addons/*.py` compiles cleanly and exposes a valid `ADDON` manifest
+- Dynamic screen geometry bounds across `320x240`, `480x272`, `480x320`, `800x480`, `1024x600` and all 4 custom grid sizes (`3x2`, `4x3`, `5x3`, `6x4`)
+- `.zandeck` bundle export/import round-trip (nested folders, assets, toggle images, corrupt archive rejection)
+- Diagnostics zip secret redaction (`[REDACTED]`) and base64 stripping
+- Double-tap vs single-tap dispatch timing
+- Hardware-to-device connection matching
+- Binary STL model integrity and Marketplace `registry.json` schema
+
+GitHub Actions runs this suite automatically on every push (`.github/workflows/ci.yml`), and compiles all 6 PlatformIO firmware targets whenever `firmware/` changes (`.github/workflows/firmware-ci.yml`).
+
+---
+
+## Building the Windows Installer
+
+Requires Python 3.10+ and [Inno Setup 6 or 7](https://jrsoftware.org/isinfo.php).
+
+```powershell
+# Full build (PyInstaller + Inno Setup)
+# Use this after changing Python files, requirements, or zandeck.spec
+.\build_installer.bat
+
+# Quick build (reuses dist/Zandeck/ and refreshes static/, addons/, firmware/src/)
+.\build_installer.bat --quick
+```
+
+Output is written to `installer_out\Zandeck-Setup.exe`.
+
+### Data Preservation on Update / Uninstall
+User layouts, uploaded images, Discord config, and logs live in `%APPDATA%\Zandeck`, completely separate from `Program Files\Zandeck`. Upgrading over an existing install keeps all your decks intact, and the custom uninstaller (`uninstaller_ui.py`) asks whether you want to keep or remove your user data.
 
 ---
 
 ## Troubleshooting
 
-### Pad Not Connecting / COM Port Busy
-- Check the **Console** tab or the USB pill in the top-right corner of Studio.
-- Close any other serial monitor (Arduino IDE, PlatformIO Serial Monitor, PuTTY) holding the COM port.
-- On **ESP32-S2 / ESP32-S3** boards with two USB ports, make sure you flashed the right environment (`esp32-s3` for native USB-CDC vs `esp32-s3-uart` for the UART/CH340 port).
-- On **RP2040-Zero**, if flashing fails to enter bootloader mode automatically, hold the **BOOT** button while plugging in USB until the `RPI-RP2` drive appears, then click Flash.
-
-### Discord Controls Not Working
-- Make sure the **Discord desktop app** is running (the browser version does not expose `\\.\pipe\discord-ipc-0`).
-- Re-check that `http://127.0.0.1` is listed under **OAuth2 → Redirects** in your Discord Developer Portal app, then reconnect in Zandeck's **Discord** tab.
-
-### Add-On Failed to Load or Missing Actions
-- Check the **Add-Ons** tab for any load error banner (populated from `ADDON_ERRORS` in `main.py`) and check the **Console** tab for tracebacks.
-- Remember that files starting with `_` (like `_addon_template.py`) are intentionally skipped by `load_addons()`.
-- After editing an add-on in place, click **Reload Folder** in the **Add-Ons** tab (or re-import the `.py` file via **+ Install .py Add-On** if using the installed app).
-
-### Home Assistant Voice Relay (`HTTP 405`, `401`, or `503`)
-- **`405 Method Not Allowed`:** Use `https://` for public/reverse-proxied domains (or re-import the latest `voice_relay.py`, which defaults public domains to `https://` and uses `/api/services/conversation/process?return_response`).
-- **`401 Unauthorized`:** Paste a Home Assistant **Long-Lived Access Token** (`eyJ...` from **Profile → Security → Long-lived access tokens**), not your HA login password.
-- **`503 UNAVAILABLE`:** Google's Gemini API is congested on the model configured in Home Assistant (**Settings → Devices & Services → Google Generative AI → Configure**). Switch to a non-congested model (e.g. `gemini-3.5-flash-lite`) or pin a specific `conversation.*` agent in Voice Relay Setup.
+- **Pad not showing up on USB:**
+  - Make sure you're using a **data** USB cable (lots of cheap USB-C cables are charge-only).
+  - Close Arduino IDE, PlatformIO Serial Monitor, or PuTTY - Windows only lets one app hold a COM port at a time.
+  - Open **Settings -> Advanced Tools -> Serial Console** to see if the pad is sending its `ready` handshake.
+- **Custom Grid Size didn't resize on the physical pad:**
+  - Older v1.0.0 firmware is fixed at 5x3. Reflash your pad from **Devices -> Firmware** so it has the dynamic `{"t": "grid"}` handler.
+- **Discord keys not syncing:**
+  - Make sure the Discord desktop app is open (not just the browser tab) and your OAuth2 Redirect URI is set to `http://127.0.0.1` in the Discord Developer Portal.
+- **Add-on error or crash:**
+  - Check the red error banner in the **Add-Ons** tab, or grab a log from **Settings -> Export Diagnostics (.zip)** (stored in `%APPDATA%\Zandeck\zandeck.log`).
