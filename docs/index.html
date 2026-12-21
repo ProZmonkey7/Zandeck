@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Zandeck Studio - DIY Touchscreen Macro Pad for RP2040 &amp; ESP32</title>
-    <meta name="description" content="Open-source desktop studio and touchscreen firmware for DIY RP2040 and ESP32 macro pads. Multi-device 3D cards, custom grid sizes, Touch Bars, Glass Mode, and drop-in Python add-ons.">
+    <meta name="description" content="DIY touchscreen macro pad software and firmware for RP2040 and ESP32. Build your own Stream Deck alternative for ~$20 in parts, with live widgets, Touch Bars, 3D device cards, and drop-in Python add-ons.">
     <meta property="og:title" content="Zandeck Studio - DIY Touchscreen Macro Pad">
-    <meta property="og:description" content="Build your own Stream Deck alternative for ~$20 in parts with live 3D device cards, custom grid sizes, Touch Bars, and Python add-ons.">
+    <meta property="og:description" content="DIY touchscreen macro pad software and firmware for RP2040 and ESP32. Build your own Stream Deck alternative for ~$20 in parts.">
     <meta property="og:type" content="website">
     <meta property="og:image" content="images/devices.png">
     <meta name="twitter:card" content="summary_large_image">
@@ -29,15 +29,16 @@
             background: var(--bg);
             color: var(--text);
             font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-            line-height: 1.6;
+            line-height: 1.65;
         }
-        a { color: inherit; }
-        .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+        a { color: #f87171; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
         header {
             position: sticky;
             top: 0;
             z-index: 20;
-            background: rgba(18, 12, 9, 0.92);
+            background: rgba(18, 12, 9, 0.94);
             backdrop-filter: blur(10px);
             border-bottom: 1px solid var(--border);
         }
@@ -45,170 +46,110 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            height: 62px;
+            height: 60px;
             gap: 16px;
         }
         .brand {
             display: inline-flex;
             align-items: center;
             gap: 10px;
-            text-decoration: none;
+            color: var(--text);
             font-weight: 800;
             font-size: 16px;
-            letter-spacing: -0.01em;
+            text-decoration: none;
         }
+        .brand:hover { text-decoration: none; }
         .nav-links {
             display: flex;
             align-items: center;
-            gap: 20px;
+            gap: 18px;
             font-size: 13.5px;
-            color: var(--muted);
         }
-        .nav-links a { text-decoration: none; transition: color 0.15s; }
-        .nav-links a:hover { color: var(--text); }
+        .nav-links a { color: var(--muted); }
+        .nav-links a:hover { color: var(--text); text-decoration: none; }
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
-            padding: 11px 20px;
+            padding: 10px 18px;
             border-radius: 9px;
             font-size: 14px;
             font-weight: 700;
-            text-decoration: none;
+            text-decoration: none !important;
             border: 1px solid var(--border);
             background: var(--panel);
             color: var(--text);
             transition: background 0.15s, border-color 0.15s;
         }
         .btn:hover { background: var(--surface); border-color: #543b2c; }
-        .btn-primary {
-            background: var(--accent);
-            border-color: var(--accent);
-            color: #ffffff;
-        }
-        .btn-primary:hover {
-            background: var(--accent-hover);
-            border-color: var(--accent-hover);
-        }
-        .hero {
-            padding: 68px 0 44px;
-            text-align: center;
-        }
-        .pill {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 700;
-            background: rgba(217, 32, 32, 0.14);
-            border: 1px solid rgba(217, 32, 32, 0.4);
-            color: #fca5a5;
-            margin-bottom: 18px;
-        }
-        .hero h1 {
-            margin: 0 auto 14px;
-            max-width: 760px;
-            font-size: clamp(32px, 5vw, 50px);
-            line-height: 1.12;
-            letter-spacing: -0.025em;
-        }
-        .hero p {
-            margin: 0 auto 28px;
-            max-width: 640px;
-            font-size: 16.5px;
-            color: var(--muted);
-        }
-        .cta-row {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 12px;
-            margin-bottom: 42px;
-        }
-        .shot-frame {
-            border-radius: 14px;
-            overflow: hidden;
-            border: 1px solid var(--border);
-            background: var(--panel);
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-        }
-        .shot-frame img {
-            width: 100%;
-            height: auto;
-            display: block;
-        }
-        section { padding: 56px 0; }
-        .section-head { margin-bottom: 26px; }
-        .section-head h2 {
-            margin: 0 0 6px;
-            font-size: 26px;
-            letter-spacing: -0.015em;
-        }
-        .section-head p { margin: 0; color: var(--muted); font-size: 14.5px; }
-        .grid-3 {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-            gap: 16px;
-        }
-        .card {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 20px;
-        }
-        .card h3 { margin: 0 0 8px; font-size: 15.5px; }
-        .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
-        .gallery {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-            gap: 18px;
-        }
-        .gallery-card {
-            background: var(--panel);
-            border: 1px solid var(--border);
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+        .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+        .hero { padding: 54px 0 36px; text-align: center; }
+        .hero h1 { margin: 14px 0 10px; font-size: clamp(32px, 5vw, 46px); letter-spacing: -0.02em; }
+        .hero p { margin: 0 auto 24px; max-width: 650px; font-size: 16px; color: var(--muted); }
+        .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 34px; }
+        .shot {
             border-radius: 12px;
             overflow: hidden;
-        }
-        .gallery-card img { width: 100%; display: block; border-bottom: 1px solid var(--border); }
-        .gallery-card .cap { padding: 14px 16px; }
-        .gallery-card .cap strong { display: block; font-size: 14px; margin-bottom: 3px; }
-        .gallery-card .cap span { font-size: 12.5px; color: var(--muted); }
-        .boards-bar {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 14px;
-        }
-        .board-chip {
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 12.5px;
-            font-weight: 600;
-            background: var(--panel);
             border: 1px solid var(--border);
+            background: var(--panel);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            margin-bottom: 24px;
         }
-        .board-chip.tested { border-color: rgba(74, 222, 128, 0.45); color: #86efac; }
+        .shot img { width: 100%; height: auto; display: block; }
+        section { padding: 36px 0; border-top: 1px solid var(--border); }
+        h2 { margin: 0 0 14px; font-size: 24px; letter-spacing: -0.015em; }
+        h3 { margin: 22px 0 8px; font-size: 16px; }
+        p { margin: 0 0 14px; font-size: 14.5px; }
+        ul, ol { margin: 0 0 18px; padding-left: 22px; font-size: 14.5px; }
+        li { margin-bottom: 8px; }
+        .note-box {
+            padding: 14px 18px;
+            border-left: 3px solid var(--accent);
+            background: rgba(217, 32, 32, 0.08);
+            border-radius: 0 10px 10px 0;
+            font-size: 13.5px;
+            margin: 22px 0;
+        }
         .docs-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
             gap: 14px;
+            margin-top: 12px;
         }
-        .doc-link {
+        .doc-card {
             display: block;
-            text-decoration: none;
             background: var(--panel);
             border: 1px solid var(--border);
             border-radius: 12px;
             padding: 18px;
+            color: var(--text);
+            text-decoration: none !important;
             transition: border-color 0.15s, background 0.15s;
         }
-        .doc-link:hover { border-color: var(--accent); background: var(--surface); }
-        .doc-link strong { display: block; font-size: 14.5px; margin-bottom: 5px; }
-        .doc-link span { font-size: 12.5px; color: var(--muted); }
+        .doc-card:hover { border-color: var(--accent); background: var(--surface); }
+        .doc-card strong { display: block; font-size: 15px; margin-bottom: 5px; }
+        .doc-card span { font-size: 12.5px; color: var(--muted); display: block; }
+        code {
+            font-family: Consolas, 'Cascadia Code', monospace;
+            font-size: 12.8px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 1px 5px;
+            border-radius: 5px;
+        }
+        pre {
+            background: #0b0705;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            overflow-x: auto;
+            margin: 0 0 16px;
+        }
+        pre code { background: none; border: none; padding: 0; font-size: 12.5px; }
         footer {
             border-top: 1px solid var(--border);
-            padding: 32px 0 48px;
+            padding: 28px 0 44px;
             color: var(--muted);
             font-size: 13px;
             display: flex;
@@ -216,19 +157,14 @@
             justify-content: space-between;
             gap: 12px;
         }
-        footer a { color: var(--text); text-decoration: none; }
-        footer a:hover { text-decoration: underline; }
-        @media (max-width: 680px) {
-            .nav-links { display: none; }
-            .hero { padding-top: 42px; }
-        }
+        @media (max-width: 720px) { .nav-links { display: none; } }
     </style>
 </head>
 <body>
     <header>
         <div class="wrap nav">
-            <a class="brand" href="#">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="32" height="32">
+            <a class="brand" href="index.html">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="30" height="30">
                     <rect x="14" y="88" width="484" height="336" rx="48" fill="#0a0a0a" stroke="#ffffff" stroke-width="10"/>
                     <rect x="44" y="120" width="72" height="76" rx="15" fill="#ffffff"/>
                     <rect x="132" y="120" width="72" height="76" rx="15" fill="#c8c8c8"/>
@@ -250,139 +186,126 @@
                 <span>Zandeck Studio</span>
             </a>
             <nav class="nav-links">
-                <a href="#features">Features</a>
-                <a href="#screenshots">Screenshots</a>
-                <a href="#hardware">Hardware</a>
-                <a href="#docs">Docs</a>
+                <a href="doc.html?p=user-guide">User Guide</a>
+                <a href="doc.html?p=hardware">Hardware</a>
+                <a href="doc.html?p=addons">Add-Ons</a>
+                <a href="doc.html?p=building">Building</a>
                 <a href="https://github.com/ProZmonkey7/Zandeck" target="_blank" rel="noopener">GitHub</a>
             </nav>
-            <a class="btn btn-primary" style="padding:8px 14px; font-size:13px;" href="https://github.com/ProZmonkey7/Zandeck/releases/latest/download/Zandeck-Setup.exe">Download v2.0</a>
+            <a class="btn btn-primary" style="padding:7px 14px; font-size:13px;" href="https://github.com/ProZmonkey7/Zandeck/releases/latest/download/Zandeck-Setup.exe">Download v2.0</a>
         </div>
     </header>
 
     <main class="wrap">
-        <section class="hero">
-            <div class="pill">v2.0.0 Now Available &middot; Open Source (MIT)</div>
-            <h1>Build your own touchscreen macro pad for ~$20 in parts.</h1>
-            <p>Zandeck Studio pairs a full Windows desktop app with custom RP2040 and ESP32 touchscreen firmware. Live 3D device cards, custom grid sizes, Touch Bars, Glass Mode, and drop-in Python add-ons.</p>
+        <div class="hero">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="96" height="96">
+                <rect x="14" y="88" width="484" height="336" rx="48" fill="#0a0a0a" stroke="#ffffff" stroke-width="10"/>
+                <rect x="44" y="120" width="72" height="76" rx="15" fill="#ffffff"/>
+                <rect x="132" y="120" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="220" y="120" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="308" y="120" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="396" y="120" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="44" y="218" width="248" height="76" rx="18" fill="#ffffff"/>
+                <rect x="68" y="246" width="200" height="20" rx="10" fill="#0a0a0a"/>
+                <rect x="68" y="246" width="128" height="20" rx="10" fill="#808080"/>
+                <circle cx="196" cy="256" r="18" fill="#0a0a0a" stroke="#ffffff" stroke-width="6"/>
+                <rect x="308" y="218" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="396" y="218" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="44" y="316" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="132" y="316" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="220" y="316" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="308" y="316" width="72" height="76" rx="15" fill="#c8c8c8"/>
+                <rect x="396" y="316" width="72" height="76" rx="15" fill="#ffffff"/>
+            </svg>
+            <h1>Zandeck Studio</h1>
+            <p>DIY touchscreen macro pad software and firmware for <strong>RP2040</strong> and <strong>ESP32</strong>. Build your own Stream Deck alternative for ~$20 in parts, with live widgets, Touch Bars, 3D device cards, and drop-in Python add-ons.</p>
             <div class="cta-row">
                 <a class="btn btn-primary" href="https://github.com/ProZmonkey7/Zandeck/releases/latest/download/Zandeck-Setup.exe">Download Zandeck-Setup.exe</a>
-                <a class="btn" href="https://github.com/ProZmonkey7/Zandeck" target="_blank" rel="noopener">View on GitHub</a>
-                <a class="btn" href="https://github.com/ProZmonkey7/Zandeck/releases" target="_blank" rel="noopener">Release Notes</a>
+                <a class="btn" href="https://github.com/ProZmonkey7/Zandeck" target="_blank" rel="noopener">GitHub Repo</a>
+                <a class="btn" href="https://github.com/ProZmonkey7/Zandeck/releases" target="_blank" rel="noopener">All Releases</a>
             </div>
-            <div class="shot-frame">
-                <img src="images/devices.png" alt="Zandeck Studio Devices Tab with Live 3D Screen Mirroring">
+            <div class="shot">
+                <img src="images/devices.png" alt="Zandeck Devices Tab with Live 3D Screen Mirroring">
+            </div>
+        </div>
+
+        <section>
+            <h2>What It Does</h2>
+            <p>I built Zandeck because I wanted a real touchscreen macro pad that feels like actual consumer peripheral software without paying $150+ or being locked into a closed ecosystem. You can use it with physical DIY hardware over USB or just run it in Simulator mode on your PC.</p>
+            <ul>
+                <li><strong>Multi-Device Studio &amp; Live 3D Cards:</strong> Plug in multiple pads at once, switch between them in the <strong>Devices</strong> tab, and spin around real 3D WebGL renders of your hardware with your live deck mirrored right onto the screen.</li>
+                <li><strong>Custom Key Grid Sizes (<code>3x2</code>, <code>4x3</code>, <code>5x3</code>, <code>6x4</code>):</strong> Pick the matrix size that fits your screen, from compact 2.8" displays up to 5"/7" panels. Each device keeps its own layouts, grid size, rotation, brightness, and Glass settings.</li>
+                <li><strong>Nested Folders, Double-Tap, Long-Press &amp; 2-State Toggles:</strong> Nest sub-folders with automatic Back keys, bind separate tap/double-tap/hold actions on any key, and build full On/Off toggle buttons.</li>
+                <li><strong>Smart App-Aware Auto-Switching:</strong> Follows your focused Windows app (OBS, VS Code, Spotify, games, etc.) and automatically returns to your home deck when you switch away.</li>
+                <li><strong>Touch Bars (<code>col_span</code> 2 to 5):</strong> Span adjacent keys into one wide widget for per-app Windows volume mixing, system stats, Steam Now Playing &amp; library browsing, media controls, 3D printer status, or server monitors.</li>
+                <li><strong>Per-Device Glass Mode:</strong> Set custom wallpapers behind your buttons with adjustable button opacity, blur, and per-button backgrounds.</li>
+                <li><strong>One-Click <code>.zandeck</code> Deck Sharing:</strong> Export any page (with its custom icons, backgrounds, toggle images, and nested folders bundled inside) into a single <code>.zandeck</code> file and import it on another PC.</li>
+                <li><strong>In-App Add-On Marketplace &amp; 14 Bundled Add-Ons:</strong> Browse and install add-ons in one click from <code>registry.json</code>, or drop your own single <code>.py</code> file into <code>addons/</code> and hit reload.</li>
+                <li><strong>Icon Studio &amp; Built-In Firmware Updater:</strong> Search vector icons styled to match your active pack, and update pad firmware without hunting through COM ports or raw CLI flags.</li>
+            </ul>
+
+            <div class="shot">
+                <img src="images/deck.png" alt="Zandeck Deck Editor">
+            </div>
+
+            <div class="note-box">
+                <strong>Honest Hardware &amp; WIP Note:</strong> I physically own and actively test on <strong>RP2040-Zero</strong> and <strong>ESP32-WROOM-32</strong> (3.5" ILI9488 + XPT2046). Firmware targets for <strong>ESP32-S3</strong>, <strong>ESP32-S2</strong>, <strong>ESP32-CYD 2.8"</strong>, and <strong>Guition 4.3"</strong> all compile cleanly in CI, but they haven't been bench-tested on my desk yet so expect a few quirks. A handful of the bundled add-ons are also still WIP as I keep polishing them.
             </div>
         </section>
 
-        <section id="features">
-            <div class="section-head">
-                <h2>Built to actually compete with commercial pads</h2>
-                <p>Works with DIY USB hardware or completely standalone in Simulator mode.</p>
-            </div>
-            <div class="grid-3">
-                <div class="card">
-                    <h3>Multi-Device &amp; Live 3D Cards</h3>
-                    <p>Connect multiple pads at once. Each device gets its own WebGL 3D preview mirroring your live deck, plus independent layouts, grid sizes, brightness, and Glass settings.</p>
-                </div>
-                <div class="card">
-                    <h3>Custom Grids &amp; Dynamic Scaling</h3>
-                    <p>Pick 3x2, 4x3, 5x3, or 6x4 grids per device. Tile geometry and wallpapers scale automatically from 2.8" displays up to 5" and 7" screens.</p>
-                </div>
-                <div class="card">
-                    <h3>Folders, Double-Tap &amp; Long-Press</h3>
-                    <p>Nest sub-folders with automatic Back keys, bind separate tap, double-tap, and hold actions on any key, and build full 2-state toggle buttons.</p>
-                </div>
-                <div class="card">
-                    <h3>Touch Bars &amp; Per-Device Glass</h3>
-                    <p>Span widgets across 2 to 5 keys for per-app Windows volume mixing, Steam Now Playing, system stats, or 3D printer telemetry over custom wallpapers.</p>
-                </div>
-                <div class="card">
-                    <h3>Smart App Auto-Switching &amp; .zandeck</h3>
-                    <p>Automatically switch pages when you focus OBS, VS Code, Spotify, or games, and export any deck with its icons and folders into a single .zandeck file.</p>
-                </div>
-                <div class="card">
-                    <h3>In-App Add-On Marketplace</h3>
-                    <p>Install and update community Python add-ons in one click straight from the app, or drop your own single .py file into addons/ and reload.</p>
-                </div>
-            </div>
-        </section>
-
-        <section id="screenshots">
-            <div class="section-head">
-                <h2>Inside Zandeck Studio</h2>
-                <p>Screenshots from the desktop app.</p>
-            </div>
-            <div class="gallery">
-                <div class="gallery-card">
-                    <img src="images/deck.png" alt="Zandeck Deck Editor">
-                    <div class="cap">
-                        <strong>Deck Editor</strong>
-                        <span>Drag-and-drop actions, nested folders, 12 themes, and live preview.</span>
-                    </div>
-                </div>
-                <div class="gallery-card">
-                    <img src="images/layouts.png" alt="Zandeck Layouts and Auto-Switching">
-                    <div class="cap">
-                        <strong>Layouts &amp; .zandeck Bundles</strong>
-                        <span>Touch Bar-aware mini-maps, app auto-switching, and one-click sharing.</span>
-                    </div>
-                </div>
-                <div class="gallery-card">
-                    <img src="images/marketplace.png" alt="Zandeck Add-On Marketplace">
-                    <div class="cap">
-                        <strong>Add-On Marketplace</strong>
-                        <span>14 bundled add-ons plus community catalog updates via registry.json.</span>
-                    </div>
-                </div>
-                <div class="gallery-card">
-                    <img src="images/icon_studio.png" alt="Zandeck Icon Studio">
-                    <div class="cap">
-                        <strong>Icon Studio</strong>
-                        <span>Search vector icons and restyle them to match your active icon pack.</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="hardware">
-            <div class="section-head">
-                <h2>Supported Hardware</h2>
-                <p>Flash directly from Devices &rarr; Firmware inside Zandeck Studio (no Arduino IDE required).</p>
-            </div>
-            <div class="boards-bar">
-                <span class="board-chip tested">RP2040-Zero &middot; Bench Tested</span>
-                <span class="board-chip tested">ESP32-WROOM-32 &middot; Bench Tested</span>
-                <span class="board-chip">ESP32-S3 &middot; CI Verified</span>
-                <span class="board-chip">ESP32-S2 &middot; CI Verified</span>
-                <span class="board-chip">ESP32 CYD 2.8" &middot; CI Verified</span>
-                <span class="board-chip">Guition 4.3" IPS &middot; CI Verified</span>
-            </div>
-        </section>
-
-        <section id="docs">
-            <div class="section-head">
-                <h2>Documentation</h2>
-                <p>Everything you need to wire a pad, customize layouts, or ship your own add-on.</p>
-            </div>
+        <section>
+            <h2>Documentation</h2>
+            <p>Read every guide right here on the site:</p>
             <div class="docs-grid">
-                <a class="doc-link" href="https://github.com/ProZmonkey7/Zandeck/blob/main/docs/USER_GUIDE.md" target="_blank" rel="noopener">
+                <a class="doc-card" href="doc.html?p=user-guide">
                     <strong>User Guide</strong>
-                    <span>Devices, Deck editor, Folders, Glass Mode, .zandeck sharing, and Discord sync.</span>
+                    <span>Devices, Deck editor, Folders, Double-Tap/Long-Press, Layouts &amp; .zandeck sharing, Glass Mode, Discord sync, Icon Studio, and Marketplace.</span>
                 </a>
-                <a class="doc-link" href="https://github.com/ProZmonkey7/Zandeck/blob/main/docs/HARDWARE_AND_FIRMWARE.md" target="_blank" rel="noopener">
-                    <strong>Hardware &amp; Firmware</strong>
-                    <span>Wiring tables, flashing steps, dynamic scaling, and the USB JSON protocol.</span>
+                <a class="doc-card" href="doc.html?p=hardware">
+                    <strong>Hardware &amp; Firmware Guide</strong>
+                    <span>Supported boards, ILI9488 + XPT2046 wiring tables, flashing in-app or with PlatformIO, dynamic scaling, and the USB JSON protocol.</span>
                 </a>
-                <a class="doc-link" href="https://github.com/ProZmonkey7/Zandeck/blob/main/docs/ADDON_DEVELOPMENT.md" target="_blank" rel="noopener">
-                    <strong>Add-On Development</strong>
-                    <span>Write a single-file .py add-on and submit it to registry.json for the Marketplace.</span>
+                <a class="doc-card" href="doc.html?p=addons">
+                    <strong>Add-On Development Guide</strong>
+                    <span>How to write your own .py add-on, ADDON manifest reference, Touch Bar SVG rules, example boards, and publishing to registry.json.</span>
                 </a>
-                <a class="doc-link" href="https://github.com/ProZmonkey7/Zandeck/blob/main/docs/BUILDING_AND_CONTRIBUTING.md" target="_blank" rel="noopener">
+                <a class="doc-card" href="doc.html?p=building">
                     <strong>Building &amp; Troubleshooting</strong>
-                    <span>Run from source, run smoke tests, build Zandeck-Setup.exe, and fix common issues.</span>
+                    <span>Running from source, project layout, running smoke tests, building Zandeck-Setup.exe, and fixing common issues.</span>
                 </a>
             </div>
+        </section>
+
+        <section>
+            <h2>Quick Start</h2>
+            <h3>Windows Installer (Easiest)</h3>
+            <ol>
+                <li>Grab <a href="https://github.com/ProZmonkey7/Zandeck/releases/latest/download/Zandeck-Setup.exe">Zandeck-Setup.exe</a> from the Releases page.</li>
+                <li>Run the installer and launch <strong>Zandeck Studio</strong>.</li>
+                <li>Follow the 3-step setup wizard to connect your pad (or try Simulator mode), pick a starter layout, and pick a theme.</li>
+            </ol>
+
+            <h3>Running from Source</h3>
+            <pre><code>git clone https://github.com/ProZmonkey7/Zandeck.git
+cd Zandeck
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements-desktop.txt
+python desktop_app.py</code></pre>
+
+            <h3>Running Smoke Tests</h3>
+            <pre><code>.\venv\Scripts\python.exe -m unittest discover -s tests -v</code></pre>
+        </section>
+
+        <section>
+            <h2>Share Your Own Add-On in the Marketplace</h2>
+            <p>Want your add-on to show up inside Zandeck's <strong>Add-Ons &rarr; Marketplace</strong> tab so other people can install it in one click?</p>
+            <ol>
+                <li>Build your add-on as a single <code>.py</code> file using <code>addons/_addon_template.py</code> (see the <a href="doc.html?p=addons">Add-On Development Guide</a>).</li>
+                <li>Host your <code>.py</code> file in your own public GitHub repo (or include it straight in your PR).</li>
+                <li>Fork the repo, add your entry to <a href="https://github.com/ProZmonkey7/Zandeck/blob/main/registry.json" target="_blank" rel="noopener">registry.json</a> with <code>download_url</code> pointing to your <code>https://raw.githubusercontent.com/...</code> file, and open a <strong>Pull Request</strong>.</li>
+                <li>Once merged, it automatically shows up in everyone's in-app Marketplace. Whenever you bump <code>version</code> in both your <code>.py</code> file and <code>registry.json</code>, users automatically get an <strong>Update</strong> button.</li>
+            </ol>
         </section>
     </main>
 
