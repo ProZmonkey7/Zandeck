@@ -5,37 +5,77 @@
 #if defined(ZANDECK_BOARD_GUITION43)
 static constexpr int SCREEN_W = 480;
 static constexpr int SCREEN_H = 272;
-static constexpr int PAD_X    = 9;
-static constexpr int PAD_Y    = 10;
-static constexpr int GAP_X    = 8;
-static constexpr int GAP_Y    = 6;
-static constexpr int TILE_W   = 86;
-static constexpr int TILE_H   = 80;
-static constexpr int TILE_R   = 11;
+static constexpr int DEF_PAD_X = 9;
+static constexpr int DEF_PAD_Y = 10;
+static constexpr int DEF_GAP_X = 8;
+static constexpr int DEF_GAP_Y = 6;
+static constexpr int DEF_TILE_W = 86;
+static constexpr int DEF_TILE_H = 80;
+static constexpr int TILE_R    = 11;
 #elif defined(ZANDECK_BOARD_CYD28)
 static constexpr int SCREEN_W = 320;
 static constexpr int SCREEN_H = 240;
-static constexpr int PAD_X    = 5;
-static constexpr int PAD_Y    = 7;
-static constexpr int GAP_X    = 5;
-static constexpr int GAP_Y    = 5;
-static constexpr int TILE_W   = 58;
-static constexpr int TILE_H   = 72;
-static constexpr int TILE_R   = 9;
+static constexpr int DEF_PAD_X = 5;
+static constexpr int DEF_PAD_Y = 7;
+static constexpr int DEF_GAP_X = 5;
+static constexpr int DEF_GAP_Y = 5;
+static constexpr int DEF_TILE_W = 58;
+static constexpr int DEF_TILE_H = 72;
+static constexpr int TILE_R    = 9;
 #else
 static constexpr int SCREEN_W = 480;
 static constexpr int SCREEN_H = 320;
-static constexpr int PAD_X    = 9;
-static constexpr int PAD_Y    = 11;
-static constexpr int GAP_X    = 8;
-static constexpr int GAP_Y    = 8;
-static constexpr int TILE_W   = 86;
-static constexpr int TILE_H   = 94;
-static constexpr int TILE_R   = 12;
+static constexpr int DEF_PAD_X = 9;
+static constexpr int DEF_PAD_Y = 11;
+static constexpr int DEF_GAP_X = 8;
+static constexpr int DEF_GAP_Y = 8;
+static constexpr int DEF_TILE_W = 86;
+static constexpr int DEF_TILE_H = 94;
+static constexpr int TILE_R    = 12;
 #endif
-static constexpr int GRID_COLS = 5;
-static constexpr int GRID_ROWS = 3;
-static constexpr int SLOT_COUNT = 15;
+static constexpr int MAX_SLOT_COUNT = 24;
+static int PAD_X      = DEF_PAD_X;
+static int PAD_Y      = DEF_PAD_Y;
+static int GAP_X      = DEF_GAP_X;
+static int GAP_Y      = DEF_GAP_Y;
+static int TILE_W     = DEF_TILE_W;
+static int TILE_H     = DEF_TILE_H;
+static int GRID_COLS  = 5;
+static int GRID_ROWS  = 3;
+static int SLOT_COUNT = 15;
+
+static inline void applyGridLayout(int cols, int rows) {
+  if (cols < 2) cols = 2;
+  if (cols > 6) cols = 6;
+  if (rows < 2) rows = 2;
+  if (rows > 4) rows = 4;
+  GRID_COLS = cols;
+  GRID_ROWS = rows;
+  SLOT_COUNT = cols * rows;
+  if (cols == 5 && rows == 3) {
+    PAD_X = DEF_PAD_X;
+    PAD_Y = DEF_PAD_Y;
+    GAP_X = DEF_GAP_X;
+    GAP_Y = DEF_GAP_Y;
+    TILE_W = DEF_TILE_W;
+    TILE_H = DEF_TILE_H;
+    return;
+  }
+  int gx = max(4, (int)lroundf(SCREEN_W * 0.016f));
+  int gy = max(4, (int)lroundf(SCREEN_H * 0.024f));
+  int px = max(4, (int)lroundf(SCREEN_W * 0.018f));
+  int py = max(4, (int)lroundf(SCREEN_H * 0.032f));
+  int tw = max(24, (SCREEN_W - 2 * px - (cols - 1) * gx) / cols);
+  int th = max(24, (SCREEN_H - 2 * py - (rows - 1) * gy) / rows);
+  px = max(2, (SCREEN_W - (cols * tw + (cols - 1) * gx)) / 2);
+  py = max(2, (SCREEN_H - (rows * th + (rows - 1) * gy)) / 2);
+  GAP_X = gx;
+  GAP_Y = gy;
+  PAD_X = px;
+  PAD_Y = py;
+  TILE_W = tw;
+  TILE_H = th;
+}
 
 static constexpr size_t MAX_SLOT_JPG = 6144;
 static constexpr int    ICON_CACHE_CAP = 48;

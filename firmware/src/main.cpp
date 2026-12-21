@@ -36,8 +36,8 @@ static uint16_t       savedCalData[8] = {0};
 
 static ThemeColors theme;
 static IconCache   iconCache;
-static SlotState   slots[SLOT_COUNT];
-static bool        slotPendingDraw[SLOT_COUNT] = {false};
+static SlotState   slots[MAX_SLOT_COUNT];
+static bool        slotPendingDraw[MAX_SLOT_COUNT] = {false};
 static bool        inSyncBatch    = false;
 static uint8_t     screenRotation = 1; // 1 = landscape, 3 = flipped 180°
 static uint8_t     displayDriver  = DRV_ILI9488;
@@ -932,6 +932,27 @@ static void handleJsonCommand(const char* rawLine) {
     tft.startWrite();
     tft.drawJpg(decodeScratch, decodedLen, 0, yPos);
     tft.endWrite();
+    return;
+  }
+
+  if (strcmp(t, "grid") == 0) {
+    int cols = doc["c"] | 5;
+    int rows = doc["r"] | 3;
+    applyGridLayout(cols, rows);
+    for (int i = 0; i < MAX_SLOT_COUNT; i++) {
+      slots[i].active = false;
+      slots[i].jpgData = nullptr;
+      slots[i].jpgLen = 0;
+      slotPendingDraw[i] = false;
+    }
+    tileSprite.deleteSprite();
+    tileSprite.createSprite(TILE_W + GAP_X, TILE_H);
+    theme.hasWallpaper = false;
+    if (hasSyncedOnce) {
+      tft.startWrite();
+      drawFrameBackground(tft, theme);
+      tft.endWrite();
+    }
     return;
   }
 

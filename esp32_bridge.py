@@ -1109,6 +1109,60 @@ def render_slot_image_jpeg(
 
 _WALLPAPER_CACHE: dict[str, "Image.Image"] = {}
 
+_KNOWN_SCREEN_GEOMS = {
+    (480, 320): {"pad_x": 9, "pad_y": 11, "gap_x": 8, "gap_y": 8, "tile_w": 86, "tile_h": 94, "strip_h": 40},
+    (480, 272): {"pad_x": 9, "pad_y": 10, "gap_x": 8, "gap_y": 6, "tile_w": 86, "tile_h": 80, "strip_h": 34},
+    (320, 240): {"pad_x": 5, "pad_y": 7, "gap_x": 5, "gap_y": 5, "tile_w": 58, "tile_h": 72, "strip_h": 40},
+    (800, 480): {"pad_x": 16, "pad_y": 12, "gap_x": 12, "gap_y": 12, "tile_w": 144, "tile_h": 144, "strip_h": 32},
+}
+
+
+def get_screen_geometry(board_info: dict | None = None, cols: int = 5, rows: int = 3) -> dict:
+    try:
+        sw = int((board_info or {}).get("w") or 480)
+        sh = int((board_info or {}).get("h") or 320)
+    except (TypeError, ValueError):
+        sw, sh = 480, 320
+    if sw < 160 or sh < 120 or sw > 2048 or sh > 2048:
+        sw, sh = 480, 320
+    try:
+        cols = max(2, min(6, int(cols or 5)))
+    except (TypeError, ValueError):
+        cols = 5
+    try:
+        rows = max(2, min(4, int(rows or 3)))
+    except (TypeError, ValueError):
+        rows = 3
+    preset = _KNOWN_SCREEN_GEOMS.get((sw, sh)) if (cols == 5 and rows == 3) else None
+    if preset:
+        g = dict(preset)
+    else:
+        gx = max(4, round(sw * 0.016))
+        gy = max(4, round(sh * 0.024))
+        px = max(4, round(sw * 0.018))
+        py = max(4, round(sh * 0.032))
+        tw = max(24, (sw - 2 * px - (cols - 1) * gx) // cols)
+        th = max(24, (sh - 2 * py - (rows - 1) * gy) // rows)
+        px = max(2, (sw - (cols * tw + (cols - 1) * gx)) // 2)
+        py = max(2, (sh - (rows * th + (rows - 1) * gy)) // 2)
+        sh_est = max(16, min(40, (19200 // max(1, sw)) // 8 * 8 or 24))
+        g = {"pad_x": px, "pad_y": py, "gap_x": gx, "gap_y": gy, "tile_w": tw, "tile_h": th, "strip_h": sh_est}
+    tw, th = g["tile_w"], g["tile_h"]
+    sc = min(tw / 86.0, th / 94.0)
+    g["cols"] = cols
+    g["rows"] = rows
+    g["slot_count"] = cols * rows
+    g["screen_w"] = sw
+    g["screen_h"] = sh
+    g["step_x"] = tw + g["gap_x"]
+    g["step_y"] = th + g["gap_y"]
+    g["icon_cover"] = max(24, min(tw, th) - 4)
+    g["icon_no_label"] = max(24, int(round(62 * sc)))
+    g["icon_multiline"] = max(18, int(round(44 * sc)))
+    g["icon_widget"] = max(22, int(round(52 * sc)))
+    g["icon_normal"] = max(24, int(round(54 * sc)))
+    return g
+
 
 def _decode_source_to_pil(src: str, size_wh: tuple[int, int], bg_rgb: tuple[int, int, int], base_dir: str = "", data_dir: str = "", transparent: bool = False) -> "Image.Image | None":
     if Image is None or not src:
@@ -1157,16 +1211,17 @@ def _decode_source_to_pil(src: str, size_wh: tuple[int, int], bg_rgb: tuple[int,
         return None
 
 
-def _load_wallpaper_canvas(wallpaper_src: str, bg_rgb: tuple[int, int, int], base_dir: str = "", data_dir: str = "") -> "Image.Image | None":
+def _load_wallpaper_canvas(wallpaper_src: str, bg_rgb: tuple[int, int, int], base_dir: str = "", data_dir: str = "", screen_wh: tuple[int, int] = (480, 320)) -> "Image.Image | None":
     if not wallpaper_src or Image is None:
         return None
-    key = hashlib.sha1(wallpaper_src.encode("utf-8", errors="ignore")).hexdigest()[:16]
+    sw, sh = screen_wh
+    key = hashlib.sha1(f"{wallpaper_src}|{sw}x{sh}".encode("utf-8", errors="ignore")).hexdigest()[:16]
     cached = _WALLPAPER_CACHE.get(key)
     if cached is not None:
         return cached
-    im = _decode_source_to_pil(wallpaper_src, (480, 320), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
+    im = _decode_source_to_pil(wallpaper_src, (sw, sh), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
     if im is not None:
-        if len(_WALLPAPER_CACHE) > 4:
+        if len(_WALLPAPER_CACHE) > 6:
             _WALLPAPER_CACHE.clear()
         _WALLPAPER_CACHE[key] = im
     return im
@@ -1188,54 +1243,62 @@ def render_glass_slot_b64(
     data_dir: str = "",
     span_count: int = 1,
     span_seg: int = 0,
+    geom: dict | None = None,
 ) -> str | None:
     if Image is None:
         return None
+    g = geom or get_screen_geometry(None)
+    base_tw = g["tile_w"]
+    base_th = g["tile_h"]
+    gap_x = g["gap_x"]
+    step_x = g["step_x"]
+    step_y = g["step_y"]
     bg_rgb = _hex_to_rgb(tile_bg_hex)
     join_right = (span_count > 1 and span_seg < span_count - 1)
-    tile_w = 94 if join_right else 86
+    tile_w = step_x if join_right else base_tw
     tile = None
 
     if bg_image_src:
         if span_count > 1:
-            # Span the per-button background cleanly once across the entire multi-key Touch Bar
-            full_w = span_count * 86 + (span_count - 1) * 8
-            full_bg = _decode_source_to_pil(bg_image_src, (full_w, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
+            full_w = span_count * base_tw + (span_count - 1) * gap_x
+            full_bg = _decode_source_to_pil(bg_image_src, (full_w, base_th), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
             if full_bg is not None:
-                x0 = max(0, min(full_w - tile_w, span_seg * 94))
-                tile = full_bg.crop((x0, 0, x0 + tile_w, 94))
+                x0 = max(0, min(full_w - tile_w, span_seg * step_x))
+                tile = full_bg.crop((x0, 0, x0 + tile_w, base_th))
         else:
-            tile = _decode_source_to_pil(bg_image_src, (tile_w, 94), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
+            tile = _decode_source_to_pil(bg_image_src, (tile_w, base_th), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=False)
     blur_r = (
         min(6.0, blur_px / 2.2)
         if (blur_px > 0 and opacity < 100 and not bg_image_src and ImageFilter is not None)
         else 0.0
     )
     if wallpaper_src and tile is None:
-        wp = _load_wallpaper_canvas(wallpaper_src, bg_rgb, base_dir=base_dir, data_dir=data_dir)
+        wp = _load_wallpaper_canvas(wallpaper_src, bg_rgb, base_dir=base_dir, data_dir=data_dir, screen_wh=(g["screen_w"], g["screen_h"]))
         if wp is not None:
-            idx0 = max(0, min(14, int(slot_num) - 1))
-            col = idx0 % 5
-            row = idx0 // 5
-            x0 = 9 + col * 94
-            y0 = 11 + row * 102
+            g_cols = int(g.get("cols") or 5)
+            g_slots = int(g.get("slot_count") or 15)
+            idx0 = max(0, min(g_slots - 1, int(slot_num) - 1))
+            col = idx0 % g_cols
+            row = idx0 // g_cols
+            x0 = g["pad_x"] + col * step_x
+            y0 = g["pad_y"] + row * step_y
             pad = int(math.ceil(blur_r * 2.0)) if blur_r > 0 else 0
             cx0 = max(0, x0 - pad)
             cy0 = max(0, y0 - pad)
             cx1 = min(wp.width, x0 + tile_w + pad)
-            cy1 = min(wp.height, y0 + 94 + pad)
+            cy1 = min(wp.height, y0 + base_th + pad)
             tile = wp.crop((cx0, cy0, cx1, cy1))
             if blur_r > 0:
                 tile = tile.filter(ImageFilter.GaussianBlur(radius=blur_r))
-                tile = tile.crop((x0 - cx0, y0 - cy0, x0 - cx0 + tile_w, y0 - cy0 + 94))
+                tile = tile.crop((x0 - cx0, y0 - cy0, x0 - cx0 + tile_w, y0 - cy0 + base_th))
 
     if tile is None:
-        tile = Image.new("RGB", (tile_w, 94), bg_rgb)
+        tile = Image.new("RGB", (tile_w, base_th), bg_rgb)
 
     tile_rgba = tile.convert("RGBA")
     if opacity > 0 and not bg_image_src:
         alpha = max(0, min(255, int(round(255 * (opacity / 100.0)))))
-        tint = Image.new("RGBA", (tile_w, 94), (bg_rgb[0], bg_rgb[1], bg_rgb[2], alpha))
+        tint = Image.new("RGBA", (tile_w, base_th), (bg_rgb[0], bg_rgb[1], bg_rgb[2], alpha))
         tile_rgba.alpha_composite(tint)
 
     if image_src:
@@ -1245,13 +1308,13 @@ def render_glass_slot_b64(
                 if ";base64," in image_src
                 else urllib.parse.unquote(image_src.split(",", 1)[1]) if "," in image_src else ""
             )
-            is_strip_cover = (icon_sz >= 80)
+            is_strip_cover = (icon_sz >= g["icon_cover"] - 2)
             if is_strip_cover and span_count > 1:
-                full_w = span_count * 86 + (span_count - 1) * 8
-                full_svg = _render_svg_to_pil(svg_text, icon_sz, None, cover=True, out_wh=(full_w, 94))
+                full_w = span_count * base_tw + (span_count - 1) * gap_x
+                full_svg = _render_svg_to_pil(svg_text, icon_sz, None, cover=True, out_wh=(full_w, base_th))
                 if full_svg is not None:
-                    x0 = max(0, min(full_w - tile_w, span_seg * 94))
-                    icon_pil = full_svg.crop((x0, 0, x0 + tile_w, 94))
+                    x0 = max(0, min(full_w - tile_w, span_seg * step_x))
+                    icon_pil = full_svg.crop((x0, 0, x0 + tile_w, base_th))
                 else:
                     icon_pil = None
             else:
@@ -1260,35 +1323,37 @@ def render_glass_slot_b64(
                     icon_sz,
                     None,
                     cover=is_strip_cover,
-                    out_wh=(tile_w, 94) if is_strip_cover else None,
+                    out_wh=(tile_w, base_th) if is_strip_cover else None,
                 )
             if icon_pil is not None:
                 if is_strip_cover:
                     tile_rgba.alpha_composite(icon_pil.convert("RGBA"), (0, 0))
                 else:
-                    ix = (86 - icon_sz) // 2
-                    iy = (94 - icon_sz) // 2 if not has_label else (4 if is_multiline else (5 if is_widget else 6))
+                    ix = (base_tw - icon_sz) // 2
+                    iy = (base_th - icon_sz) // 2 if not has_label else (4 if is_multiline else (5 if is_widget else 6))
                     tile_rgba.alpha_composite(icon_pil.convert("RGBA"), (ix, iy))
         else:
             fg = _decode_source_to_pil(image_src, (icon_sz, icon_sz), bg_rgb, base_dir=base_dir, data_dir=data_dir, transparent=True)
             if fg is not None:
-                ix = (86 - icon_sz) // 2
-                iy = (94 - icon_sz) // 2 if not has_label else (4 if is_multiline else (5 if is_widget else 6))
+                ix = (base_tw - icon_sz) // 2
+                iy = (base_th - icon_sz) // 2 if not has_label else (4 if is_multiline else (5 if is_widget else 6))
                 tile_rgba.alpha_composite(fg, (ix, iy))
     elif not has_label and not bg_image_src and wallpaper_src:
-        # Subtle dashed empty-slot outline directly over the wallpaper crop
         draw_d = ImageDraw.Draw(tile_rgba)
         dash_col = (200, 200, 210, 90)
-        for dx in range(10, 76, 8):
-            draw_d.line([(dx, 2), (min(76, dx + 4), 2)], fill=dash_col, width=1)
-            draw_d.line([(dx, 91), (min(76, dx + 4), 91)], fill=dash_col, width=1)
-        for dy in range(10, 84, 8):
-            draw_d.line([(2, dy), (2, min(84, dy + 4))], fill=dash_col, width=1)
-            draw_d.line([(83, dy), (83, min(84, dy + 4))], fill=dash_col, width=1)
+        x_end = max(12, base_tw - 10)
+        y_end = max(12, base_th - 10)
+        for dx in range(10, x_end, 8):
+            draw_d.line([(dx, 2), (min(x_end, dx + 4), 2)], fill=dash_col, width=1)
+            draw_d.line([(dx, base_th - 3), (min(x_end, dx + 4), base_th - 3)], fill=dash_col, width=1)
+        for dy in range(10, y_end, 8):
+            draw_d.line([(2, dy), (2, min(y_end, dy + 4))], fill=dash_col, width=1)
+            draw_d.line([(base_tw - 3, dy), (base_tw - 3, min(y_end, dy + 4))], fill=dash_col, width=1)
 
     out_rgb = tile_rgba.convert("RGB")
-    if out_rgb.width == 94:
-        padded = Image.new("RGB", (96, out_rgb.height), bg_rgb)
+    if join_right and (out_rgb.width % 8 != 0):
+        pad_w = ((out_rgb.width + 7) // 8) * 8
+        padded = Image.new("RGB", (pad_w, out_rgb.height), bg_rgb)
         padded.paste(out_rgb, (0, 0))
         out_rgb = padded
     for quality in (82, 72, 60, 48):
@@ -1348,6 +1413,7 @@ class Esp32DeckSync:
         self._lock = threading.Lock()
         self._last_theme_sig = ""
         self._last_wp_sig = ""
+        self._last_grid: tuple[int, int] | None = None
         self._last_slots: dict[int, tuple[str, str]] = {}  # slot_num -> (meta_sig, img_hash)
         self._device_img_hashes: OrderedDict[str, None] = OrderedDict()  # LRU of hashes known in pad RAM
         self.connected_board_info: dict = {}
@@ -1356,6 +1422,7 @@ class Esp32DeckSync:
         with self._lock:
             self._last_theme_sig = ""
             self._last_wp_sig = ""
+            self._last_grid = None
             self._last_slots.clear()
             self._device_img_hashes.clear()
 
@@ -1495,7 +1562,7 @@ class Esp32DeckSync:
         for slots_map in (profiles_map or {}).values():
             if not isinstance(slots_map, dict):
                 continue
-            for i in range(1, 16):
+            for i in range(1, 25):
                 cfg = slots_map.get(str(i))
                 if not isinstance(cfg, dict) or not cfg.get("action"):
                     continue
@@ -1568,10 +1635,11 @@ class Esp32DeckSync:
         return "data:image/svg+xml;utf8," + urllib.parse.quote(sliced, safe="")
 
     @classmethod
-    def _expand_spanning_slots(cls, slots_map: dict) -> dict:
+    def _expand_spanning_slots(cls, slots_map: dict, cols: int = 5, rows: int = 3) -> dict:
         """Expand any multi-column slot (col_span > 1) into sliced adjacent physical slots for the 3.5" pad."""
         expanded = dict(slots_map or {})
-        for i in range(1, 16):
+        total = max(1, int(cols) * int(rows))
+        for i in range(1, total + 1):
             cfg = (slots_map or {}).get(str(i))
             if not isinstance(cfg, dict) or not cfg.get("action"):
                 continue
@@ -1581,7 +1649,7 @@ class Esp32DeckSync:
                 span = 1
             if span <= 1:
                 continue
-            max_span = 5 - ((i - 1) % 5)
+            max_span = cols - ((i - 1) % cols)
             span = min(span, max_span)
             img_src = str(cfg.get("image") or "")
             if not img_src.startswith("data:image/svg+xml;utf8,"):
@@ -1598,16 +1666,20 @@ class Esp32DeckSync:
                 expanded[target_id] = sliced_cfg
         return expanded
 
+    def _screen_geom(self, cols: int = 5, rows: int = 3) -> dict:
+        return get_screen_geometry(self.connected_board_info, cols=cols, rows=rows)
+
     def sync_wallpaper(self, ser, settings: dict, force: bool = False, only_rows: set[int] | None = None) -> bool:
-        """Stream full 480x320 wallpaper (or specific rows) behind keys in 40px JPEG strips. Returns True if wallpaper sent."""
         if ser is None or not getattr(ser, "is_open", False):
             return False
+        geom = self._screen_geom()
+        sw, sh = geom["screen_w"], geom["screen_h"]
         deck_wp = str((settings or {}).get("deck_wallpaper") or "").strip()
         try:
             op_val = max(0, min(100, int((settings or {}).get("button_opacity", 100))))
         except (TypeError, ValueError):
             op_val = 100
-        wp_sig = hashlib.sha1(f"{deck_wp}|{op_val}".encode("utf-8", errors="ignore")).hexdigest()[:16] if deck_wp else ""
+        wp_sig = hashlib.sha1(f"{deck_wp}|{op_val}|{sw}x{sh}".encode("utf-8", errors="ignore")).hexdigest()[:16] if deck_wp else ""
         with self._lock:
             if not force and not only_rows and wp_sig == self._last_wp_sig:
                 return False
@@ -1621,21 +1693,20 @@ class Esp32DeckSync:
 
         theme_key = str((settings or {}).get("theme") or "espresso")
         theme_def = ZANDECK_THEMES.get(theme_key, ZANDECK_THEMES["espresso"])
-        wp_im = _load_wallpaper_canvas(deck_wp, _hex_to_rgb(theme_def["panel"]), base_dir=self.base_dir, data_dir=self.data_dir)
+        wp_im = _load_wallpaper_canvas(deck_wp, _hex_to_rgb(theme_def["panel"]), base_dir=self.base_dir, data_dir=self.data_dir, screen_wh=(sw, sh))
         if wp_im is None:
             return False
 
-        # If only_rows is specified and wallpaper hasn't changed, only repaint strips overlapping those rows
         partial_rows = only_rows if (only_rows and not force and wp_sig == self._last_wp_sig) else None
-        row_ranges = [(11 + r * 102, 11 + r * 102 + 94) for r in partial_rows] if partial_rows else None
+        row_ranges = [(geom["pad_y"] + r * geom["step_y"], geom["pad_y"] + r * geom["step_y"] + geom["tile_h"]) for r in partial_rows] if partial_rows else None
 
         pkts: list[dict] = []
-        strip_h = 40  # 8 strips x 40px = 320px (fits high-detail photos cleanly under 5.8 KB at high quality)
-        for y0 in range(0, 320, strip_h):
-            y1 = min(320, y0 + strip_h)
+        strip_h = geom["strip_h"]
+        for y0 in range(0, sh, strip_h):
+            y1 = min(sh, y0 + strip_h)
             if row_ranges and not any(y0 < ry1 and y1 > ry0 for ry0, ry1 in row_ranges):
                 continue
-            crop = wp_im.crop((0, y0, 480, y1))
+            crop = wp_im.crop((0, y0, sw, y1))
             b64 = None
             raw_last = b""
             for q in (82, 72, 60, 48, 36, 26, 18):
@@ -1661,7 +1732,24 @@ class Esp32DeckSync:
     def sync_layout(self, ser, slots_map: dict, settings: dict, force: bool = False):
         if ser is None or not getattr(ser, "is_open", False):
             return
-        slots_map = self._expand_spanning_slots(slots_map)
+        try:
+            g_cols = max(2, min(6, int((settings or {}).get("grid_cols") or 5)))
+        except (TypeError, ValueError):
+            g_cols = 5
+        try:
+            g_rows = max(2, min(4, int((settings or {}).get("grid_rows") or 3)))
+        except (TypeError, ValueError):
+            g_rows = 3
+        slot_count = g_cols * g_rows
+        if self._last_grid != (g_cols, g_rows):
+            if (g_cols, g_rows) != (5, 3) or self._last_grid is not None:
+                self.send_command(ser, {"t": "grid", "c": g_cols, "r": g_rows})
+                with self._lock:
+                    self._last_slots.clear()
+                    self._last_wp_sig = ""
+                force = True
+            self._last_grid = (g_cols, g_rows)
+        slots_map = self._expand_spanning_slots(slots_map, cols=g_cols, rows=g_rows)
         theme_key = str((settings or {}).get("theme") or "espresso")
         theme_def = ZANDECK_THEMES.get(theme_key, ZANDECK_THEMES["espresso"])
         surface_hex = theme_def["surface"]
@@ -1683,7 +1771,7 @@ class Esp32DeckSync:
         dirty_wp_rows: set[int] = set()
         if deck_wallpaper and not force:
             with self._lock:
-                for i in range(1, 16):
+                for i in range(1, slot_count + 1):
                     prev = self._last_slots.get(i)
                     if not prev:
                         continue
@@ -1693,41 +1781,39 @@ class Esp32DeckSync:
                     prev_sr = '"sr": 0' not in prev_sig and '"sr":0' not in prev_sig and '"sr"' in prev_sig
                     now_sr = int((cfg_now or {}).get("_span_role") or 0) > 0 if now_active else False
                     if prev_sr and not now_sr:
-                        dirty_wp_rows.add((i - 1) // 5)
+                        dirty_wp_rows.add((i - 1) // g_cols)
 
+        geom = self._screen_geom(cols=g_cols, rows=g_rows)
         wp_sig_before = self._last_wp_sig
         if self.sync_wallpaper(ser, settings, force=force, only_rows=dirty_wp_rows if dirty_wp_rows else None):
             if force or wp_sig_before != self._last_wp_sig or not dirty_wp_rows:
-                # Full wallpaper changed/repainted - redraw all 15 slots on top
                 force = True
             else:
-                # Only strips overlapping dirty_wp_rows were repainted - redraw only slots on those rows
                 strip_ranges = []
-                for y0 in range(0, 320, 40):
-                    y1 = min(320, y0 + 40)
-                    if any(y0 < (11 + r * 102 + 94) and y1 > (11 + r * 102) for r in dirty_wp_rows):
+                for y0 in range(0, geom["screen_h"], geom["strip_h"]):
+                    y1 = min(geom["screen_h"], y0 + geom["strip_h"])
+                    if any(y0 < (geom["pad_y"] + r * geom["step_y"] + geom["tile_h"]) and y1 > (geom["pad_y"] + r * geom["step_y"]) for r in dirty_wp_rows):
                         strip_ranges.append((y0, y1))
                 with self._lock:
-                    for i in range(1, 16):
-                        r = (i - 1) // 5
-                        ry0, ry1 = 11 + r * 102, 11 + r * 102 + 94
+                    for i in range(1, slot_count + 1):
+                        r = (i - 1) // g_cols
+                        ry0 = geom["pad_y"] + r * geom["step_y"]
+                        ry1 = ry0 + geom["tile_h"]
                         if any(sy0 < ry1 and sy1 > ry0 for sy0, sy1 in strip_ranges):
                             self._last_slots.pop(i, None)
 
         dev_cache_enabled = self._device_cache_limit() > 0
 
-        # Pass 1: compute differential/dirty slots and fetch cached/encoded icon payloads off the serial lock
         pending: list[tuple[int, str, str, bool, dict, dict | None]] = []
 
         wp_hash = hashlib.sha1(deck_wallpaper.encode("utf-8", errors="ignore")).hexdigest()[:10] if deck_wallpaper else ""
+        res_tag = f"{geom['screen_w']}x{geom['screen_h']}x{g_cols}x{g_rows}"
 
-        for i in range(1, 16):
+        for i in range(1, slot_count + 1):
             cfg = (slots_map or {}).get(str(i))
             if not isinstance(cfg, dict) or not cfg.get("action"):
                 if deck_wallpaper:
-                    # Draw this empty slot's cached 86x94 wallpaper crop + subtle dashed outline
-                    # so switching decks clears old buttons immediately without a full-screen wipe.
-                    empty_hash = hashlib.sha1(f"v8|empty|{wp_hash}|{i}".encode()).hexdigest()[:10]
+                    empty_hash = hashlib.sha1(f"v9|empty|{res_tag}|{wp_hash}|{i}".encode()).hexdigest()[:10]
                     pkt = {"t": "slot", "i": i, "a": 1, "l": "", "c": "", "w": 0, "cov": 1, "sr": 0, "h": empty_hash}
                     meta_sig = json.dumps(pkt, sort_keys=True)
                     with self._lock:
@@ -1751,15 +1837,16 @@ class Esp32DeckSync:
                             tile_bg_hex=surface_hex,
                             opacity=0,
                             blur_px=0,
-                            icon_sz=52,
+                            icon_sz=geom["icon_widget"],
                             has_label=False,
                             is_multiline=False,
                             is_widget=False,
                             base_dir=self.base_dir,
                             data_dir=self.data_dir,
+                            geom=geom,
                         )
                         if b64:
-                            img_pkt = {"t": "img", "i": i, "h": empty_hash, "cov": 1, "sz": 82, "d": b64}
+                            img_pkt = {"t": "img", "i": i, "h": empty_hash, "cov": 1, "sz": geom["icon_cover"], "d": b64}
                     pending.append((i, meta_sig, empty_hash, need_meta, pkt, img_pkt))
                     continue
 
@@ -1792,16 +1879,16 @@ class Esp32DeckSync:
             is_multiline = "\n" in label
 
             if is_strip_slot:
-                fg_icon_sz = 82
+                fg_icon_sz = geom["icon_cover"]
             elif not has_label:
-                fg_icon_sz = 62
+                fg_icon_sz = geom["icon_no_label"]
             elif is_multiline:
-                fg_icon_sz = 44
+                fg_icon_sz = geom["icon_multiline"]
             elif is_widget:
-                fg_icon_sz = 52
+                fg_icon_sz = geom["icon_widget"]
             else:
-                fg_icon_sz = 54
-            icon_sz = 82 if is_cover else fg_icon_sz
+                fg_icon_sz = geom["icon_normal"]
+            icon_sz = geom["icon_cover"] if is_cover else fg_icon_sz
 
             img_hash = ""
             if img_src or use_glass_compose:
@@ -1817,7 +1904,7 @@ class Esp32DeckSync:
                 sc = int(cfg.get("_span_count") or 1)
                 ss_idx = int(cfg.get("_span_seg") or 0)
                 glass_sig = f"|g:{bg_h}|{wp_hash}|{slot_opacity}|{global_blur}|{i}|{sc}:{ss_idx}" if use_glass_compose else ""
-                raw_key = f"v9|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
+                raw_key = f"v10|{res_tag}|{img_src}{mtime_sig}|{tile_bg}|{icon_sz}|{is_cover}|{int(has_label)}{glass_sig}"
                 img_hash = hashlib.sha1(raw_key.encode("utf-8", errors="ignore")).hexdigest()[:10]
 
             pkt = {
@@ -1872,6 +1959,7 @@ class Esp32DeckSync:
                         data_dir=self.data_dir,
                         span_count=int(cfg.get("_span_count") or 1),
                         span_seg=int(cfg.get("_span_seg") or 0),
+                        geom=geom,
                     )
                 else:
                     b64 = render_slot_image_b64(
