@@ -5,8 +5,12 @@ from datetime import datetime
 from contextlib import asynccontextmanager
 import importlib.util
 import io
+import logging
+import logging.handlers
 import atexit
 import keyboard
+import platform
+import traceback
 import uvicorn
 import json
 import os
@@ -36,6 +40,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 import audio_switch
 import esp32_bridge
+from server import bundles as server_bundles
+from server import discord_ipc as server_discord_ipc
+from server import system_utils as server_system_utils
 
 if sys.platform == "win32":
     import msvcrt
@@ -92,17 +99,16 @@ async def _local_access_guard(request: Request, call_next):
     return await call_next(request)
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
+_appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
 if IS_FROZEN:
     BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
-    _appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
-    DATA_DIR = os.path.join(_appdata, "Zandeck")
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    DATA_DIR = BASE_DIR
+DATA_DIR = os.environ.get("ZANDECK_DATA_DIR") or os.path.join(_appdata, "Zandeck")
 
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
-ADDONS_DIR = os.path.join(DATA_DIR, "addons")
+ADDONS_DIR = os.path.join(DATA_DIR, "addons") if IS_FROZEN else os.path.join(BASE_DIR, "addons")
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(STATIC_DIR, exist_ok=True)
 os.makedirs(UPLOADS_DIR, exist_ok=True)
@@ -130,6 +136,55 @@ app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 CONFIG_FILE = os.path.join(DATA_DIR, "pad_config.json")
 USER_CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Zandeck")
 os.makedirs(USER_CONFIG_DIR, exist_ok=True)
+ZANDECK_APP_VERSION = "2.0.0"
+GITHUB_REPO_SLUG = "ProZmonkey7/Zandeck"
+LOG_FILE = os.path.join(USER_CONFIG_DIR, "zandeck.log")
+ZANDECK_LOGGER = logging.getLogger("zandeck")
+ZANDECK_LOGGER.setLevel(logging.INFO)
+if not ZANDECK_LOGGER.handlers:
+    try:
+        _fh = logging.handlers.RotatingFileHandler(
+            LOG_FILE, maxBytes=512 * 1024, backupCount=3, encoding="utf-8"
+        )
+        _fh.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
+        ZANDECK_LOGGER.addHandler(_fh)
+    except Exception:
+        pass
+ZANDECK_LOGGER.info("Zandeck Studio v%s starting (frozen=%s)", ZANDECK_APP_VERSION, IS_FROZEN)
+
+_ORIG_SYS_EXCEPTHOOK = sys.excepthook
+
+
+def _zandeck_excepthook(exc_type, exc_value, exc_tb):
+    try:
+        ZANDECK_LOGGER.error("Unhandled exception:\n%s", "".join(traceback.format_exception(exc_type, exc_value, exc_tb)))
+    except Exception:
+        pass
+    _ORIG_SYS_EXCEPTHOOK(exc_type, exc_value, exc_tb)
+
+
+sys.excepthook = _zandeck_excepthook
+if hasattr(threading, "excepthook"):
+    _ORIG_THREAD_EXCEPTHOOK = threading.excepthook
+
+    def _zandeck_thread_excepthook(args):
+        try:
+            ZANDECK_LOGGER.error(
+                "Unhandled thread exception (%s):\n%s",
+                getattr(args.thread, "name", "thread"),
+                "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)),
+            )
+        except Exception:
+            pass
+        _ORIG_THREAD_EXCEPTHOOK(args)
+
+    threading.excepthook = _zandeck_thread_excepthook
+
+_UPDATE_CACHE = {"ts": 0.0, "data": None}
+_UPDATE_CACHE_LOCK = threading.Lock()
+_MARKETPLACE_CACHE = {"ts": 0.0, "data": None, "source": ""}
+_MARKETPLACE_LOCK = threading.Lock()
+_DEV_SIM_STATE = {"fw_update": False, "app_update": False}
 DISCORD_CONFIG_FILE = os.path.join(USER_CONFIG_DIR, "discord_config.json")
 CONFIG_LOCK = threading.Lock()
 active_connections = []
@@ -220,9 +275,12 @@ _VALID_SETTINGS_KEYS = {
     "theme",
     "icon_set",
     "auto_switch_profiles",
+    "auto_switch_home_profile",
     "profile_apps",
     "custom_apps",
     "brightness",
+    "grid_cols",
+    "grid_rows",
     "deck_wallpaper",
     "button_opacity",
     "button_blur",
@@ -235,6 +293,7 @@ _VALID_SETTINGS_KEYS = {
     "invert_colors",
     "start_with_windows",
     "minimize_to_tray",
+    "onboarding_completed",
 }
 
 
@@ -350,7 +409,17 @@ def save_config(data):
                 json.dump(data, f, indent=4)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, CONFIG_FILE)
+            last_err = None
+            for attempt in range(5):
+                try:
+                    os.replace(tmp, CONFIG_FILE)
+                    last_err = None
+                    break
+                except PermissionError as pe:
+                    last_err = pe
+                    time.sleep(0.05 * (attempt + 1))
+            if last_err is not None:
+                raise last_err
         except Exception:
             try:
                 if os.path.exists(tmp):
@@ -366,6 +435,7 @@ if "settings" not in PAD_DATA or not isinstance(PAD_DATA["settings"], dict):
 PAD_DATA["settings"].setdefault("theme", "espresso")
 PAD_DATA["settings"].setdefault("icon_set", "default")
 PAD_DATA["settings"].setdefault("auto_switch_profiles", False)
+PAD_DATA["settings"].setdefault("auto_switch_home_profile", "")
 PAD_DATA["settings"].setdefault("profile_apps", {})
 PAD_DATA["settings"].setdefault("custom_apps", [])
 PAD_DATA["settings"].setdefault("brightness", 100)
@@ -395,9 +465,7 @@ def _get_latest_fw_version() -> str:
 LATEST_FW_VERSION = _get_latest_fw_version()
 
 
-def _parse_ver_tuple(v: str) -> tuple[int, ...]:
-    nums = re.findall(r"\d+", str(v or ""))
-    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+_parse_ver_tuple = server_bundles.parse_ver_tuple
 
 
 def _map_board_name_to_model(board_name: str) -> str:
@@ -464,19 +532,28 @@ def _ensure_devices_initialized():
             dev.setdefault("port", "")
             dev.setdefault("brightness", 100)
             dev.setdefault("rotation", 1)
+            dev.setdefault("grid_cols", 5)
+            dev.setdefault("grid_rows", 3)
+            dev.setdefault("deck_wallpaper", "")
+            dev.setdefault("button_opacity", 100)
+            dev.setdefault("button_blur", 0)
             if not isinstance(dev.get("profiles"), dict) or not dev["profiles"]:
                 dev["profiles"] = {"Default Profile": {}}
             if dev.get("active_profile") not in dev["profiles"]:
                 dev["active_profile"] = next(iter(dev["profiles"].keys()))
         if not devices:
+            st0 = PAD_DATA.get("settings") or {}
             PAD_DATA["devices"] = {
                 "dev_primary": {
                     "id": "dev_primary",
                     "name": "Zandeck Pad",
                     "model": "rp2040-zero",
                     "port": "",
-                    "brightness": 100,
-                    "rotation": 1,
+                    "brightness": int(st0.get("brightness", 100)),
+                    "rotation": int(st0.get("esp32_rotation", 1)),
+                    "deck_wallpaper": str(st0.get("deck_wallpaper") or ""),
+                    "button_opacity": int(st0.get("button_opacity", 100)),
+                    "button_blur": int(st0.get("button_blur", 0)),
                     "profiles": PAD_DATA["profiles"],
                     "active_profile": PAD_DATA["active_profile"],
                 }
@@ -488,16 +565,29 @@ def _ensure_devices_initialized():
         active_dev = PAD_DATA["devices"][active_did]
         active_dev["profiles"] = PAD_DATA["profiles"]
         active_dev["active_profile"] = PAD_DATA["active_profile"]
+        st0 = PAD_DATA.get("settings") or {}
+        if not active_dev.get("deck_wallpaper") and st0.get("deck_wallpaper"):
+            active_dev["deck_wallpaper"] = str(st0.get("deck_wallpaper") or "")
+        if "button_opacity" in st0 and active_dev.get("button_opacity") == 100 and int(st0.get("button_opacity", 100)) != 100:
+            active_dev["button_opacity"] = int(st0.get("button_opacity", 100))
+        if "button_blur" in st0 and active_dev.get("button_blur") == 0 and int(st0.get("button_blur", 0)) != 0:
+            active_dev["button_blur"] = int(st0.get("button_blur", 0))
 
 
 def _sync_active_device_snapshot():
     active_did = PAD_DATA.get("active_device_id")
     dev = (PAD_DATA.get("devices") or {}).get(active_did)
     if isinstance(dev, dict):
+        st = PAD_DATA.get("settings") or {}
         dev["profiles"] = PAD_DATA["profiles"]
         dev["active_profile"] = PAD_DATA["active_profile"]
-        dev["brightness"] = int(PAD_DATA.get("settings", {}).get("brightness", dev.get("brightness", 100)))
-        dev["rotation"] = int(PAD_DATA.get("settings", {}).get("esp32_rotation", dev.get("rotation", 1)))
+        dev["brightness"] = int(st.get("brightness", dev.get("brightness", 100)))
+        dev["rotation"] = int(st.get("esp32_rotation", dev.get("rotation", 1)))
+        dev["grid_cols"] = max(2, min(6, int(st.get("grid_cols", dev.get("grid_cols", 5)))))
+        dev["grid_rows"] = max(2, min(4, int(st.get("grid_rows", dev.get("grid_rows", 3)))))
+        dev["deck_wallpaper"] = str(st.get("deck_wallpaper") or "")
+        dev["button_opacity"] = max(0, min(100, int(st.get("button_opacity", 100))))
+        dev["button_blur"] = max(0, min(20, int(st.get("button_blur", 0))))
 
 
 def _resolve_device_for_port(port: str, board_info: dict | None = None) -> str:
@@ -505,18 +595,25 @@ def _resolve_device_for_port(port: str, board_info: dict | None = None) -> str:
     inferred_model = _map_board_name_to_model((board_info or {}).get("board", "")) if board_info else ""
     for did, dev in devices.items():
         if dev.get("port") and dev["port"].upper() == port.upper():
-            if inferred_model:
-                dev["model"] = inferred_model
-            return did
+            if not inferred_model or not dev.get("model") or dev.get("model") == inferred_model:
+                if inferred_model:
+                    dev["model"] = inferred_model
+                return did
+    if inferred_model:
+        for did, dev in devices.items():
+            if dev.get("model") == inferred_model:
+                dev["port"] = port
+                return did
     active_did = PAD_DATA.get("active_device_id")
     if active_did in devices:
         with _DEVICE_CONNS_LOCK:
             already_conn = active_did in DEVICE_CONNS and DEVICE_CONNS[active_did].get("port", "").upper() != port.upper()
         if not already_conn and not devices[active_did].get("port"):
-            devices[active_did]["port"] = port
-            if inferred_model:
-                devices[active_did]["model"] = inferred_model
-            return active_did
+            if not inferred_model or devices[active_did].get("model") == inferred_model:
+                devices[active_did]["port"] = port
+                if inferred_model:
+                    devices[active_did]["model"] = inferred_model
+                return active_did
     with _DEVICE_CONNS_LOCK:
         connected_ids = set(DEVICE_CONNS.keys())
     for did, dev in devices.items():
@@ -536,11 +633,32 @@ def _resolve_device_for_port(port: str, board_info: dict | None = None) -> str:
         "port": port,
         "brightness": 100,
         "rotation": int((board_info or {}).get("rot", 1)),
+        "deck_wallpaper": "",
+        "button_opacity": 100,
+        "button_blur": 0,
         "profiles": {"Default Profile": {}},
         "active_profile": "Default Profile",
     }
     save_config(PAD_DATA)
     return new_id
+
+
+def _match_primary_device_id(devices_map: dict, port: str, board_info: dict, active_did: str) -> str:
+    inferred_model = _map_board_name_to_model((board_info or {}).get("board", "")) if board_info else ""
+    port_up = (port or "").upper()
+    if port_up:
+        for did, dev in devices_map.items():
+            if (dev.get("port") or "").upper() == port_up and (not inferred_model or dev.get("model") == inferred_model):
+                return did
+    if inferred_model:
+        for did, dev in devices_map.items():
+            if dev.get("model") == inferred_model:
+                return did
+    if port_up:
+        for did, dev in devices_map.items():
+            if (dev.get("port") or "").upper() == port_up:
+                return did
+    return active_did if active_did in devices_map else ""
 
 
 def serialize_devices() -> dict:
@@ -562,12 +680,15 @@ def serialize_devices() -> dict:
     primary_connected = bool(active_serial and getattr(active_serial, "is_open", False))
     if primary_connected and active_serial_port:
         mapped = any(c["connected"] and c["port"].upper() == active_serial_port.upper() for c in conns_snap.values())
-        if not mapped and active_did in devices_map:
-            conns_snap[active_did] = {
-                "port": active_serial_port,
-                "connected": True,
-                "board_info": dict(ESP32_SYNC.connected_board_info or {}),
-            }
+        if not mapped:
+            prim_binfo = dict(ESP32_SYNC.connected_board_info or {})
+            target_did = _match_primary_device_id(devices_map, active_serial_port, prim_binfo, active_did)
+            if target_did:
+                conns_snap[target_did] = {
+                    "port": active_serial_port,
+                    "connected": True,
+                    "board_info": prim_binfo,
+                }
 
     items = []
     connected_count = 0
@@ -578,6 +699,8 @@ def serialize_devices() -> dict:
             connected_count += 1
         binfo = cinfo.get("board_info") or {}
         fw_ver = str(binfo.get("ver") or "").strip()
+        if not IS_FROZEN and _DEV_SIM_STATE.get("fw_update") and is_conn:
+            fw_ver = "0.9.0"
         if not is_conn:
             fw_status = "disconnected"
         elif not fw_ver:
@@ -589,6 +712,17 @@ def serialize_devices() -> dict:
         model_id = dev.get("model") if dev.get("model") in esp32_bridge.BOARD_DEFS else "rp2040-zero"
         bdef = esp32_bridge.BOARD_DEFS.get(model_id, {})
         profs = dev.get("profiles") if isinstance(dev.get("profiles"), dict) else {}
+        act_prof = str(dev.get("active_profile") or "Default Profile")
+        raw_preview = profs.get(act_prof) if isinstance(profs.get(act_prof), dict) else {}
+        preview_slots = {
+            sid: {
+                k: scfg[k]
+                for k in ("action", "label", "color", "col_span", "image", "bg_image")
+                if k in scfg
+            }
+            for sid, scfg in raw_preview.items()
+            if isinstance(scfg, dict)
+        }
         items.append({
             "id": did,
             "name": str(dev.get("name") or "Zandeck Pad"),
@@ -602,11 +736,17 @@ def serialize_devices() -> dict:
             "fw_status": fw_status,
             "brightness": int(dev.get("brightness", 100)),
             "rotation": int(dev.get("rotation", 1)),
-            "active_profile": str(dev.get("active_profile") or "Default Profile"),
+            "grid_cols": max(2, min(6, int(dev.get("grid_cols", 5)))),
+            "grid_rows": max(2, min(4, int(dev.get("grid_rows", 3)))),
+            "deck_wallpaper": str(dev.get("deck_wallpaper") or ""),
+            "button_opacity": max(0, min(100, int(dev.get("button_opacity", 100)))),
+            "button_blur": max(0, min(20, int(dev.get("button_blur", 0)))),
+            "active_profile": act_prof,
             "profile_count": len(profs),
             "is_active": (did == active_did),
             "board_info": binfo,
             "model_3d_url": _find_model_3d_url(model_id),
+            "preview_slots": preview_slots,
         })
 
     available_models = [
@@ -787,9 +927,29 @@ async def _run_esp32_sync_worker():
             _sync_active_device_snapshot()
             ser = active_serial
             if ser and ser.is_open:
-                active = PAD_DATA.get("active_profile", "Default Profile")
-                slots_snapshot = copy.deepcopy(PAD_DATA["profiles"].get(active, {}))
-                settings_snapshot = _effective_esp32_settings()
+                devices_map = PAD_DATA.get("devices") or {}
+                prim_did = _match_primary_device_id(
+                    devices_map,
+                    active_serial_port or "",
+                    dict(ESP32_SYNC.connected_board_info or {}),
+                    PAD_DATA.get("active_device_id") or "",
+                )
+                prim_dev = devices_map.get(prim_did) if prim_did else None
+                if isinstance(prim_dev, dict) and prim_did != PAD_DATA.get("active_device_id"):
+                    p_prof = prim_dev.get("active_profile") or "Default Profile"
+                    slots_snapshot = copy.deepcopy((prim_dev.get("profiles") or {}).get(p_prof, {}))
+                    settings_snapshot = dict(_effective_esp32_settings())
+                    settings_snapshot["brightness"] = int(prim_dev.get("brightness", 100))
+                    settings_snapshot["esp32_rotation"] = int(prim_dev.get("rotation", 1))
+                    settings_snapshot["grid_cols"] = max(2, min(6, int(prim_dev.get("grid_cols", 5))))
+                    settings_snapshot["grid_rows"] = max(2, min(4, int(prim_dev.get("grid_rows", 3))))
+                    settings_snapshot["deck_wallpaper"] = str(prim_dev.get("deck_wallpaper") or "")
+                    settings_snapshot["button_opacity"] = max(0, min(100, int(prim_dev.get("button_opacity", 100))))
+                    settings_snapshot["button_blur"] = max(0, min(20, int(prim_dev.get("button_blur", 0))))
+                else:
+                    active = PAD_DATA.get("active_profile", "Default Profile")
+                    slots_snapshot = copy.deepcopy(PAD_DATA["profiles"].get(active, {}))
+                    settings_snapshot = _effective_esp32_settings()
                 await asyncio.to_thread(ESP32_SYNC.sync_layout, ser, slots_snapshot, settings_snapshot, force)
             with _DEVICE_CONNS_LOCK:
                 extra_conns = list(DEVICE_CONNS.items())
@@ -807,6 +967,11 @@ async def _run_esp32_sync_worker():
                 d_settings = dict(_effective_esp32_settings())
                 d_settings["brightness"] = int(dev.get("brightness", 100))
                 d_settings["esp32_rotation"] = int(dev.get("rotation", 1))
+                d_settings["grid_cols"] = max(2, min(6, int(dev.get("grid_cols", 5))))
+                d_settings["grid_rows"] = max(2, min(4, int(dev.get("grid_rows", 3))))
+                d_settings["deck_wallpaper"] = str(dev.get("deck_wallpaper") or "")
+                d_settings["button_opacity"] = max(0, min(100, int(dev.get("button_opacity", 100))))
+                d_settings["button_blur"] = max(0, min(20, int(dev.get("button_blur", 0))))
                 await asyncio.to_thread(cinfo["sync"].sync_layout, cser, d_slots, d_settings, force)
             if not _esp32_sync_queued:
                 break
@@ -845,12 +1010,39 @@ async def _broadcast_ws_json(payload: dict):
     await _broadcast_ws_text(json.dumps(payload))
 
 
+_FOLDER_STACK: list[str] = []
+_LP_TASKS: dict = {}
+_LP_PENDING_TAP: dict = {}
+_LP_FIRED: set = set()
+_DT_TASKS: dict = {}
+
+
+def _ensure_folder_profile(folder_id: str, display_name: str = "") -> str:
+    fid = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(folder_id or "").strip())[:48]
+    if not fid:
+        fid = f"f_{int(time.time() * 1000) % 1000000}"
+    fkey = fid if fid.startswith("__folder__") else f"__folder__{fid}"
+    profs = PAD_DATA.setdefault("profiles", {})
+    if fkey not in profs or not isinstance(profs[fkey], dict):
+        profs[fkey] = {
+            "1": {
+                "label": "Back",
+                "action": "folder_back",
+                "args": [],
+                "color": "",
+                "iconKey": "prev_track",
+            }
+        }
+    return fkey
+
+
 async def broadcast_state():
     payload = json.dumps({
         "type": "layout",
         "data": PAD_DATA["profiles"].get(PAD_DATA["active_profile"], {}),
         "profiles": PAD_DATA["profiles"],
         "active_profile": PAD_DATA["active_profile"],
+        "folder_stack": list(_FOLDER_STACK),
     })
     await _broadcast_ws_text(payload)
     schedule_esp32_sync(force=False)
@@ -1089,122 +1281,14 @@ if sys.platform == "win32":
     _kernel32.PeekNamedPipe.restype = wintypes.BOOL
 
 
-class _DiscordConn:
-    """Small wrapper: a named pipe on Windows, a unix socket on Linux/macOS."""
-
-    def __init__(self, path):
-        self._f = None
-        self._sock = None
-        if sys.platform == "win32":
-            self._f = open(path, "r+b", buffering=0)
-        else:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            try:
-                s.connect(path)
-            except Exception:
-                s.close()
-                raise
-            self._sock = s
-
-    def read(self, n):
-        if n == 0:
-            return b""
-        if self._f is not None:
-            return self._f.read(n)
-        return self._sock.recv(n)
-
-    def write(self, data):
-        if self._f is not None:
-            view = memoryview(data)
-            while len(view):
-                written = self._f.write(view)
-                if not written:
-                    raise BrokenPipeError("pipe write returned 0 bytes")
-                view = view[written:]
-        else:
-            self._sock.sendall(data)
-
-    def available(self):
-        if self._f is not None:
-            avail = wintypes.DWORD(0)
-            handle = msvcrt.get_osfhandle(self._f.fileno())
-            ok = _kernel32.PeekNamedPipe(handle, None, 0, None, ctypes.byref(avail), None)
-            if not ok:
-                raise BrokenPipeError("Discord pipe closed")
-            return avail.value > 0
-        readable, _, _ = select.select([self._sock], [], [], 0)
-        return bool(readable)
-
-    def close(self):
-        try:
-            if self._f is not None:
-                self._f.close()
-            if self._sock is not None:
-                self._sock.close()
-        except Exception:
-            pass
-
-
-def _discord_pipe_paths():
-    if sys.platform == "win32":
-        for i in range(10):
-            yield rf"\\.\pipe\discord-ipc-{i}"
-        return
-    bases = []
-    for var in ("XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"):
-        val = os.environ.get(var)
-        if val and val not in bases:
-            bases.append(val)
-    if "/tmp" not in bases:
-        bases.append("/tmp")
-    for sub in ("", "app/com.discordapp.Discord", "snap.discord"):
-        for base in bases:
-            for i in range(10):
-                yield os.path.join(base, sub, f"discord-ipc-{i}")
-
-
-def _open_discord_conn():
-    for path in _discord_pipe_paths():
-        try:
-            conn = _DiscordConn(path)
-            print(f"\n[Discord IPC] Connected to {path}")
-            return conn
-        except (FileNotFoundError, ConnectionRefusedError, NotADirectoryError):
-            continue
-        except Exception as e:
-            print(f"[Discord IPC] {path} error: {repr(e)}")
-    return None
-
-
-def _write_ipc_frame(conn, opcode, payload):
-    data = json.dumps(payload).encode("utf-8")
-    conn.write(struct.pack("<II", opcode, len(data)) + data)
-
-
-def _read_ipc_exact(conn, length):
-    buf = bytearray()
-    while len(buf) < length:
-        chunk = conn.read(length - len(buf))
-        if not chunk:
-            return None
-        buf.extend(chunk)
-    return bytes(buf)
-
-
-def _read_ipc_frame(conn):
-    header = _read_ipc_exact(conn, 8)
-    if header is None:
-        return None, None
-    op, length = struct.unpack("<II", header)
-    body = _read_ipc_exact(conn, length)
-    if body is None:
-        return None, None
-    if not body:
-        return op, {}
-    try:
-        return op, json.loads(body.decode("utf-8"))
-    except ValueError:
-        return op, {}
+_DiscordConn = server_discord_ipc.DiscordConn
+_discord_pipe_paths = server_discord_ipc.discord_pipe_paths
+_open_discord_conn = server_discord_ipc.open_discord_conn
+_write_ipc_frame = server_discord_ipc.write_ipc_frame
+_read_ipc_exact = server_discord_ipc.read_ipc_exact
+_read_ipc_frame = server_discord_ipc.read_ipc_frame
+_parse_discord_voice_member = server_discord_ipc.parse_discord_voice_member
+_parse_discord_voice_states = server_discord_ipc.parse_discord_voice_states
 
 
 def _notify_discord_status(status):
@@ -1222,29 +1306,8 @@ def _notify_discord_status(status):
     asyncio.run_coroutine_threadsafe(_send(), main_event_loop)
 
 
-def _parse_discord_voice_member(vs):
-    if not isinstance(vs, dict):
-        return None
-    user = vs.get("user") or {}
-    uid = str(user.get("id") or "")
-    if not uid:
-        return None
-    name = str(vs.get("nick") or user.get("global_name") or user.get("username") or "User")
-    v_state = vs.get("voice_state") or {}
-    muted = bool(vs.get("mute") or v_state.get("self_mute") or v_state.get("mute"))
-    deafened = bool(vs.get("deaf") or v_state.get("self_deaf") or v_state.get("deaf"))
-    return {"id": uid, "name": name, "mute": muted, "deaf": deafened}
-
-
-def _parse_discord_voice_states(voice_states):
-    members = []
-    if not isinstance(voice_states, list):
-        return members
-    for vs in voice_states:
-        parsed = _parse_discord_voice_member(vs)
-        if parsed:
-            members.append(parsed)
-    return members
+_parse_discord_voice_member = server_discord_ipc.parse_discord_voice_member
+_parse_discord_voice_states = server_discord_ipc.parse_discord_voice_states
 
 
 def _store_discord_tokens(access, refresh=None):
@@ -2021,71 +2084,6 @@ def _get_active_app_name():
     return exe.replace(".exe", "")[:12]
 
 
-def _list_running_window_apps() -> list[dict]:
-    """Return active applications with visible top-level windows (exe name + window title)."""
-    if sys.platform == "win32":
-        user32 = ctypes.windll.user32
-        found: dict[str, dict] = {}
-        ignored = {
-            "textinputhost.exe",
-            "searchhost.exe",
-            "shellexperiencehost.exe",
-            "startmenuexperiencehost.exe",
-            "systemsettings.exe",
-            "lockapp.exe",
-            "dwm.exe",
-        }
-
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def _enum_cb(hwnd, _lparam):
-            try:
-                if not user32.IsWindowVisible(hwnd):
-                    return True
-                length = user32.GetWindowTextLengthW(hwnd)
-                if length <= 0:
-                    return True
-                buf = ctypes.create_unicode_buffer(length + 1)
-                user32.GetWindowTextW(hwnd, buf, length + 1)
-                title = buf.value.strip()
-                if not title or title in ("Program Manager", "Default IME", "MSCTFIME UI"):
-                    return True
-                pid = wintypes.DWORD(0)
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                if not pid.value:
-                    return True
-                exe = psutil.Process(pid.value).name()
-                if not exe or not exe.lower().endswith(".exe"):
-                    return True
-                key = exe.lower()
-                if key in ignored:
-                    return True
-                if key not in found:
-                    found[key] = {"exe": exe, "title": title[:80]}
-            except Exception:
-                pass
-            return True
-
-        try:
-            user32.EnumWindows(_enum_cb, 0)
-        except Exception:
-            pass
-        return sorted(found.values(), key=lambda item: item["exe"].lower())
-
-    # Graceful non-Windows fallback (for dev / Linux preview)
-    seen: dict[str, dict] = {}
-    for proc in psutil.process_iter(["name"]):
-        try:
-            name = (proc.info.get("name") or "").strip()
-            if not name:
-                continue
-            key = name.lower()
-            if key not in seen:
-                seen[key] = {"exe": name, "title": name}
-        except Exception:
-            continue
-    return sorted(seen.values(), key=lambda item: item["exe"].lower())[:60]
-
-
 def _browse_for_exe_sync() -> str:
     """Open a native file picker filtered to *.exe and return the selected executable path (or empty)."""
     if sys.platform == "win32":
@@ -2168,36 +2166,65 @@ def _add_custom_app_to_settings(exe_name: str) -> tuple[str, list[str]]:
     return clean, list(custom_apps)
 
 
+_AUTO_SWITCH_IGNORED_EXES = server_system_utils.AUTO_SWITCH_IGNORED_EXES
+_OWN_PID = server_system_utils.OWN_PID
+_get_foreground_exe_and_pid = server_system_utils.get_foreground_exe_and_pid
+_list_running_window_apps = server_system_utils.list_running_window_apps
+
+
 async def auto_switch_loop():
-    """Automatically switch the active layout page when a mapped Windows app comes to the foreground."""
     last_fg_exe = ""
+    last_auto_target = ""
+    pre_auto_profile = ""
     while True:
         try:
             settings = PAD_DATA.get("settings") or {}
             if settings.get("auto_switch_profiles"):
-                fg_exe = await asyncio.to_thread(_get_foreground_exe)
+                fg_exe, fg_pid = await asyncio.to_thread(_get_foreground_exe_and_pid)
                 fg_low = (fg_exe or "").strip().lower()
-                if fg_low and fg_low != last_fg_exe:
+                if fg_low and fg_pid != _OWN_PID and fg_low not in _AUTO_SWITCH_IGNORED_EXES and fg_low != last_fg_exe:
                     last_fg_exe = fg_low
                     app_map = settings.get("profile_apps") or {}
+                    profs = PAD_DATA.get("profiles", {})
+                    matched_prof = ""
                     for prof_name, mapped_exe in app_map.items():
                         if (
                             isinstance(mapped_exe, str)
                             and mapped_exe.strip().lower() == fg_low
-                            and prof_name in PAD_DATA.get("profiles", {})
+                            and prof_name in profs
                         ):
-                            if PAD_DATA.get("active_profile") != prof_name:
-                                PAD_DATA["active_profile"] = prof_name
-                                await update_discord_buttons()
-                                await sync_audio_toggle_buttons(all_profiles=False, broadcast=False)
-                                save_config(PAD_DATA)
-                                await broadcast_state()
+                            matched_prof = prof_name
                             break
+
+                    cur_prof = PAD_DATA.get("active_profile", "")
+                    if matched_prof:
+                        if not last_auto_target and cur_prof and not cur_prof.startswith("__folder__"):
+                            pre_auto_profile = cur_prof
+                        last_auto_target = matched_prof
+                        if cur_prof != matched_prof:
+                            _FOLDER_STACK.clear()
+                            PAD_DATA["active_profile"] = matched_prof
+                            await update_discord_buttons()
+                            await sync_audio_toggle_buttons(all_profiles=False, broadcast=False)
+                            save_config(PAD_DATA)
+                            await broadcast_state()
+                    elif last_auto_target:
+                        home_cfg = str(settings.get("auto_switch_home_profile") or "").strip()
+                        return_target = home_cfg if (home_cfg and home_cfg in profs) else (pre_auto_profile if pre_auto_profile in profs else "")
+                        last_auto_target = ""
+                        if return_target and cur_prof != return_target:
+                            _FOLDER_STACK.clear()
+                            PAD_DATA["active_profile"] = return_target
+                            await update_discord_buttons()
+                            await sync_audio_toggle_buttons(all_profiles=False, broadcast=False)
+                            save_config(PAD_DATA)
+                            await broadcast_state()
             else:
                 last_fg_exe = ""
+                last_auto_target = ""
         except Exception:
             pass
-        await asyncio.sleep(0.6)
+        await asyncio.sleep(0.5)
 
 
 async def widget_loop():
@@ -2392,14 +2419,16 @@ async def widget_loop():
 
 
 def _resolve_spanning_owner(prof_slots: dict, btn_id: str) -> tuple[str, int | None]:
-    """If btn_id is covered by an earlier multi-slot strip on the same 5-col row, return (owner_id, segment_idx)."""
     try:
         idx = int(btn_id)
     except (TypeError, ValueError):
         return btn_id, None
-    if idx < 1 or idx > 15:
+    st = PAD_DATA.get("settings") or {}
+    cols = max(2, min(6, int(st.get("grid_cols", 5))))
+    rows = max(2, min(4, int(st.get("grid_rows", 3))))
+    if idx < 1 or idx > cols * rows:
         return btn_id, None
-    row_start = ((idx - 1) // 5) * 5 + 1
+    row_start = ((idx - 1) // cols) * cols + 1
     for cand in range(row_start, idx):
         c_cfg = prof_slots.get(str(cand))
         if isinstance(c_cfg, dict) and c_cfg.get("action"):
@@ -2409,8 +2438,91 @@ def _resolve_spanning_owner(prof_slots: dict, btn_id: str) -> tuple[str, int | N
     return btn_id, None
 
 
-async def handle_slot_press_down(btn_id: str, source_key, allow_repeat: bool = True, segment: int | None = None):
+async def _run_single_slot_tap(btn_id: str, active: str, cmd: dict, segment: int | None = None):
     global _last_audio_sync_ts
+    action = cmd.get("action", "hotkey")
+    args = cmd.get("args", [])
+
+    if action == "toggle":
+        ns = 1 if cmd.get("toggle_state", 0) == 0 else 0
+        if len(args) == 2:
+            sd = args[ns]
+            sd_act = sd.get("action", "hotkey")
+            sd_args = sd.get("args") or []
+            if sd_act == "audio_device":
+                _last_audio_sync_ts = time.monotonic()
+                if sd_args:
+                    _, msg = await asyncio.to_thread(audio_switch.set_default_audio_device, sd_args[0])
+                    print(f"[Audio] {msg}")
+            else:
+                await execute_macro(sd_act, sd_args, slot_id=btn_id, profile_name=active)
+            sd_color = sd.get("color", "")
+            cmd.update({
+                "toggle_state": ns,
+                "label": sd.get("label", ""),
+                "color": sd_color if isinstance(sd_color, str) and sd_color.startswith("#") else "",
+                "image": sd.get("image", ""),
+            })
+            save_config(PAD_DATA)
+            await broadcast_state()
+        return
+
+    if action == "open_folder":
+        fid = str(args[0]) if args else f"slot_{btn_id}"
+        fname = str(args[1]) if len(args) > 1 else str(cmd.get("label") or "Folder")
+        fkey = _ensure_folder_profile(fid, fname)
+        if not _FOLDER_STACK or _FOLDER_STACK[-1] != active:
+            _FOLDER_STACK.append(active)
+        PAD_DATA["active_profile"] = fkey
+        save_config(PAD_DATA)
+        await broadcast_state()
+        return
+
+    if action == "folder_back":
+        target = ""
+        while _FOLDER_STACK:
+            cand = _FOLDER_STACK.pop()
+            if cand in PAD_DATA.get("profiles", {}):
+                target = cand
+                break
+        if not target:
+            for pname in PAD_DATA.get("profiles", {}):
+                if not pname.startswith("__folder__"):
+                    target = pname
+                    break
+        if target:
+            PAD_DATA["active_profile"] = target
+            save_config(PAD_DATA)
+            await broadcast_state()
+        return
+
+    await execute_macro(action, args, slot_id=btn_id, profile_name=active, segment=segment)
+
+
+def _schedule_double_tap_wait(key, btn_id: str, active: str, cmd: dict, segment: int | None):
+    dt = cmd.get("double_tap")
+    try:
+        win_s = max(0.18, min(0.60, float((dt or {}).get("window_ms") or 320) / 1000.0))
+    except (TypeError, ValueError):
+        win_s = 0.32
+    old_dt = _DT_TASKS.pop(key, None)
+    if old_dt:
+        old_dt.cancel()
+
+    async def _dt_timer(k=key, w=win_s, b=btn_id, prof=active, c=cmd, seg=segment):
+        try:
+            await asyncio.sleep(w)
+            await _run_single_slot_tap(b, prof, c, segment=seg)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            if _DT_TASKS.get(k) is asyncio.current_task():
+                _DT_TASKS.pop(k, None)
+
+    _DT_TASKS[key] = asyncio.create_task(_dt_timer())
+
+
+async def handle_slot_press_down(btn_id: str, source_key, allow_repeat: bool = True, segment: int | None = None):
     active = PAD_DATA.get("active_profile", "Default Profile")
     prof_slots = PAD_DATA["profiles"].get(active, {})
     owner_id, inferred_seg = _resolve_spanning_owner(prof_slots, btn_id)
@@ -2424,29 +2536,52 @@ async def handle_slot_press_down(btn_id: str, source_key, allow_repeat: bool = T
     action = cmd.get("action", "hotkey")
     args = cmd.get("args", [])
 
-    if action == "toggle":
-        ns = 1 if cmd.get("toggle_state", 0) == 0 else 0
-        if len(args) == 2:
-            sd = args[ns]
-            if sd.get("action") == "audio_device":
-                _last_audio_sync_ts = time.monotonic()
-                if sd.get("args"):
-                    _, msg = await asyncio.to_thread(audio_switch.set_default_audio_device, sd["args"][0])
-                    print(f"[Audio] {msg}")
-            else:
-                await execute_macro(sd["action"], sd["args"])
-            sd_color = sd.get("color", "")
-            cmd.update({
-                "toggle_state": ns,
-                "label": sd.get("label", ""),
-                "color": sd_color if isinstance(sd_color, str) and sd_color.startswith("#") else "",
-                "image": sd.get("image") or cmd.get("image", ""),
-            })
-            save_config(PAD_DATA)
-            await broadcast_state()
+    key = (source_key, btn_id)
+    dt = cmd.get("double_tap")
+    has_dt = isinstance(dt, dict) and bool(dt.get("action")) and action not in ("open_folder", "folder_back")
+    if has_dt and key in _DT_TASKS:
+        pending_dt = _DT_TASKS.pop(key, None)
+        if pending_dt:
+            pending_dt.cancel()
+        old_lp = _LP_TASKS.pop(key, None)
+        if old_lp:
+            old_lp.cancel()
+        _LP_PENDING_TAP.pop(key, None)
+        await execute_macro(str(dt.get("action")), list(dt.get("args") or []), slot_id=btn_id, profile_name=active)
         return
 
-    await execute_macro(action, args, slot_id=btn_id, profile_name=active, segment=segment)
+    lp = cmd.get("long_press")
+    if isinstance(lp, dict) and lp.get("action") and action not in ("open_folder", "folder_back"):
+        old_lp = _LP_TASKS.pop(key, None)
+        if old_lp:
+            old_lp.cancel()
+        _LP_FIRED.discard(key)
+        _LP_PENDING_TAP[key] = (btn_id, active, cmd, segment)
+        try:
+            delay_s = max(0.25, min(2.0, float(lp.get("delay_ms") or 550) / 1000.0))
+        except (TypeError, ValueError):
+            delay_s = 0.55
+
+        async def _lp_timer(k=key, d=delay_s, lp_act=str(lp.get("action")), lp_args=list(lp.get("args") or []), b=btn_id, prof=active):
+            try:
+                await asyncio.sleep(d)
+                _LP_PENDING_TAP.pop(k, None)
+                _LP_FIRED.add(k)
+                await execute_macro(lp_act, lp_args, slot_id=b, profile_name=prof)
+            except asyncio.CancelledError:
+                pass
+            finally:
+                if _LP_TASKS.get(k) is asyncio.current_task():
+                    _LP_TASKS.pop(k, None)
+
+        _LP_TASKS[key] = asyncio.create_task(_lp_timer())
+        return
+
+    if has_dt:
+        _schedule_double_tap_wait(key, btn_id, active, cmd, segment)
+        return
+
+    await _run_single_slot_tap(btn_id, active, cmd, segment=segment)
     if allow_repeat and _is_slot_repeatable(cmd):
         old_task = _ws_hold_tasks.pop((source_key, btn_id), None)
         if old_task:
@@ -2465,9 +2600,31 @@ async def handle_slot_press_down(btn_id: str, source_key, allow_repeat: bool = T
 
 
 def handle_slot_press_up(btn_id: str, source_key):
-    old_task = _ws_hold_tasks.pop((source_key, btn_id), None)
+    key = (source_key, btn_id)
+    old_task = _ws_hold_tasks.pop(key, None)
     if old_task:
         old_task.cancel()
+    old_lp = _LP_TASKS.pop(key, None)
+    if old_lp:
+        old_lp.cancel()
+    if key in _LP_FIRED:
+        _LP_FIRED.discard(key)
+        _LP_PENDING_TAP.pop(key, None)
+        return
+    pending = _LP_PENDING_TAP.pop(key, None)
+    if pending:
+        b_id, active, cmd, seg = pending
+        dt = cmd.get("double_tap")
+        has_dt = isinstance(dt, dict) and bool(dt.get("action")) and cmd.get("action") not in ("open_folder", "folder_back")
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = main_event_loop if (main_event_loop and main_event_loop.is_running()) else None
+        if loop and loop.is_running():
+            if has_dt:
+                loop.call_soon(_schedule_double_tap_wait, key, b_id, active, cmd, seg)
+            else:
+                loop.create_task(_run_single_slot_tap(b_id, active, cmd, segment=seg))
 
 
 def _connect_serial_sync(port: str, baud: int = esp32_bridge.ESP32_SERIAL_BAUD) -> tuple[bool, str]:
@@ -2645,6 +2802,27 @@ async def _handle_esp32_serial_line(line: str):
             if t == "down":
                 slot_id = str(pkt.get("s") or "")
                 if slot_id:
+                    devices_map = PAD_DATA.get("devices") or {}
+                    prim_did = _match_primary_device_id(
+                        devices_map,
+                        active_serial_port or "",
+                        dict(ESP32_SYNC.connected_board_info or {}),
+                        PAD_DATA.get("active_device_id") or "",
+                    )
+                    if prim_did and prim_did != PAD_DATA.get("active_device_id"):
+                        prim_dev = devices_map.get(prim_did)
+                        if isinstance(prim_dev, dict):
+                            p_prof = prim_dev.get("active_profile") or "Default Profile"
+                            p_slots = (prim_dev.get("profiles") or {}).get(p_prof, {})
+                            slot_cfg = p_slots.get(slot_id)
+                            if isinstance(slot_cfg, dict) and slot_cfg.get("action"):
+                                asyncio.create_task(execute_action(
+                                    slot_cfg["action"],
+                                    slot_cfg.get("args", []),
+                                    slot_id=slot_id,
+                                    profile_name=p_prof,
+                                ))
+                        return
                     await handle_slot_press_down(slot_id, "esp32_hw", allow_repeat=True)
                 return
             if t == "up":
@@ -3685,6 +3863,32 @@ async def _handle_ui_command(payload: dict, websocket: WebSocket | None = None):
             updated_slot["bg_image"] = existing["bg_image"]
         if "bg_opacity" in existing:
             updated_slot["bg_opacity"] = existing["bg_opacity"]
+        if "long_press" in payload:
+            lp_in = payload["long_press"]
+            if isinstance(lp_in, dict) and lp_in.get("action"):
+                updated_slot["long_press"] = {
+                    "action": str(lp_in["action"])[:48],
+                    "args": lp_in.get("args") if isinstance(lp_in.get("args"), list) else [],
+                    "delay_ms": max(250, min(2000, int(lp_in.get("delay_ms") or 550))),
+                }
+        elif "long_press" in existing:
+            updated_slot["long_press"] = existing["long_press"]
+        if "double_tap" in payload:
+            dt_in = payload["double_tap"]
+            if isinstance(dt_in, dict) and dt_in.get("action"):
+                updated_slot["double_tap"] = {
+                    "action": str(dt_in["action"])[:48],
+                    "args": dt_in.get("args") if isinstance(dt_in.get("args"), list) else [],
+                    "window_ms": max(180, min(600, int(dt_in.get("window_ms") or 320))),
+                }
+        elif "double_tap" in existing:
+            updated_slot["double_tap"] = existing["double_tap"]
+        if updated_slot.get("action") == "open_folder":
+            f_args = updated_slot.get("args") or []
+            fid = str(f_args[0]) if f_args else f"slot_{sid}_{int(time.time()) % 10000}"
+            fname = str(f_args[1]) if len(f_args) > 1 else (updated_slot.get("label") or "Folder")
+            fkey = _ensure_folder_profile(fid, fname)
+            updated_slot["args"] = [fkey, fname]
         if "toggle_state" in existing:
             updated_slot["toggle_state"] = existing["toggle_state"]
 
@@ -3844,12 +4048,46 @@ async def _handle_ui_command(payload: dict, websocket: WebSocket | None = None):
         if msg_type == "add_profile" and new_name and new_name not in PAD_DATA["profiles"]:
             PAD_DATA["profiles"][new_name] = {}
         if new_name in PAD_DATA["profiles"]:
+            if not str(new_name).startswith("__folder__"):
+                _FOLDER_STACK.clear()
             PAD_DATA["active_profile"] = new_name
             await update_discord_buttons()
             await sync_audio_toggle_buttons(all_profiles=False, broadcast=False, force=True)
             save_config(PAD_DATA)
             await broadcast_state()
             _trigger_immediate_widget_refresh(new_name)
+
+    elif msg_type == "open_folder":
+        fid = str(payload.get("folder_id") or "").strip()
+        fname = str(payload.get("name") or "Folder").strip()
+        if fid:
+            cur = PAD_DATA.get("active_profile", "Default Profile")
+            fkey = _ensure_folder_profile(fid, fname)
+            if not _FOLDER_STACK or _FOLDER_STACK[-1] != cur:
+                _FOLDER_STACK.append(cur)
+            PAD_DATA["active_profile"] = fkey
+            save_config(PAD_DATA)
+            await broadcast_state()
+            _trigger_immediate_widget_refresh(fkey)
+
+    elif msg_type == "folder_back":
+        target = ""
+        steps = max(1, int(payload.get("steps") or 1))
+        for _ in range(steps):
+            if _FOLDER_STACK:
+                cand = _FOLDER_STACK.pop()
+                if cand in PAD_DATA.get("profiles", {}):
+                    target = cand
+        if not target:
+            for pname in PAD_DATA.get("profiles", {}):
+                if not pname.startswith("__folder__"):
+                    target = pname
+                    break
+        if target:
+            PAD_DATA["active_profile"] = target
+            save_config(PAD_DATA)
+            await broadcast_state()
+            _trigger_immediate_widget_refresh(target)
 
     elif msg_type == "get_audio_devices":
         devices, error = await asyncio.to_thread(audio_switch.list_audio_devices)
@@ -4536,7 +4774,7 @@ def _get_addon_data_dir(addon_id: str) -> str:
     aid = str(addon_id or "").strip().lower()
     if not _SAFE_ADDON_ID_RE.match(aid):
         return ""
-    root = os.path.realpath(os.path.join(ADDONS_DIR, ".data"))
+    root = os.path.realpath(os.path.join(DATA_DIR, "addons", ".data"))
     os.makedirs(root, exist_ok=True)
     target = os.path.realpath(os.path.join(root, aid))
     if not target.startswith(root + os.sep):
@@ -5148,6 +5386,309 @@ def _flasher_reconnect_cb(port: str):
         main_event_loop.call_soon_threadsafe(schedule_esp32_sync, True)
 
 
+_redact_for_diagnostics = server_bundles.redact_for_diagnostics
+_ZANDECK_ASSET_EXTS = server_bundles.ZANDECK_ASSET_EXTS
+
+
+def _build_diagnostics_zip_bytes() -> bytes:
+    return server_bundles.build_diagnostics_zip_bytes(
+        log_file=LOG_FILE,
+        app_version=ZANDECK_APP_VERSION,
+        latest_fw_version=LATEST_FW_VERSION,
+        is_frozen=IS_FROZEN,
+        com_ports=esp32_bridge.FlasherManager.list_sorted_com_ports(),
+        devices=serialize_devices().get("devices", []),
+        loaded_addons=sorted(LOADED_ADDONS.keys()),
+        addon_errors=list(ADDON_ERRORS),
+        pad_data=PAD_DATA,
+    )
+
+
+def _build_zandeck_bundle_bytes(profile_name: str) -> bytes | None:
+    return server_bundles.build_zandeck_bundle_bytes(
+        PAD_DATA.get("profiles") or {},
+        PAD_DATA.get("settings") or {},
+        profile_name,
+        UPLOADS_DIR,
+        ZANDECK_APP_VERSION,
+    )
+
+
+@app.get("/api/deck/export/{profile_name}")
+async def api_deck_export(profile_name: str):
+    raw = await asyncio.to_thread(_build_zandeck_bundle_bytes, profile_name)
+    if raw is None:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Deck not found."})
+    safe_fn = re.sub(r"[^a-zA-Z0-9._-]+", "_", profile_name).strip("_")[:48] or "zandeck_layout"
+    return StreamingResponse(
+        io.BytesIO(raw),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe_fn}.zandeck"'},
+    )
+
+
+@app.post("/api/deck/import")
+async def api_deck_import(file: UploadFile = File(...)):
+    raw = await file.read()
+    if len(raw) < 22 or len(raw) > 15 * 1024 * 1024:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Invalid .zandeck file size."})
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw), "r")
+    except zipfile.BadZipFile:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Not a valid .zandeck archive."})
+
+    with zf:
+        if "manifest.json" not in zf.namelist():
+            return JSONResponse(status_code=400, content={"ok": False, "message": "Missing manifest.json inside .zandeck file."})
+        try:
+            manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        except Exception:
+            return JSONResponse(status_code=400, content={"ok": False, "message": "Corrupt manifest.json inside .zandeck file."})
+        if not isinstance(manifest, dict) or manifest.get("format") != "zandeck_deck_v1" or not isinstance(manifest.get("slots"), dict):
+            return JSONResponse(status_code=400, content={"ok": False, "message": "Unsupported .zandeck format."})
+
+        asset_map: dict[str, str] = {}
+        os.makedirs(UPLOADS_DIR, exist_ok=True)
+        for member in zf.namelist():
+            if not member.startswith("assets/") or member.endswith("/"):
+                continue
+            base_fn = os.path.basename(member)
+            ext = os.path.splitext(base_fn.lower())[1]
+            if not base_fn or ext not in _ZANDECK_ASSET_EXTS:
+                continue
+            data_bytes = zf.read(member)
+            if len(data_bytes) > 6 * 1024 * 1024:
+                continue
+            safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", os.path.splitext(base_fn)[0])[:40] or "asset"
+            dest_fn = f"{safe_stem}_{secrets.token_hex(4)}{ext}"
+            dest_path = os.path.realpath(os.path.join(UPLOADS_DIR, dest_fn))
+            if dest_path.startswith(os.path.realpath(UPLOADS_DIR) + os.sep):
+                with open(dest_path, "wb") as out_f:
+                    out_f.write(data_bytes)
+                asset_map[base_fn] = f"/uploads/{dest_fn}"
+
+    profs = PAD_DATA.setdefault("profiles", {})
+    raw_folders = manifest.get("folders") if isinstance(manifest.get("folders"), dict) else {}
+    folder_remap: dict[str, str] = {}
+    for old_fk in raw_folders:
+        clean_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(old_fk).replace("__folder__", ""))[:32] or "folder"
+        new_fk = f"__folder__{clean_stem}_{secrets.token_hex(3)}"
+        folder_remap[str(old_fk)] = new_fk
+
+    def _restore_slots(slots_in: dict) -> dict:
+        out_slots = {}
+        for sid, scfg in slots_in.items():
+            sid_str = str(sid).strip()
+            if not sid_str.isdigit() or not (1 <= int(sid_str) <= 24) or not isinstance(scfg, dict):
+                continue
+            s = copy.deepcopy(scfg)
+            for k in ("image", "bg_image"):
+                v = str(s.get(k) or "")
+                if v.startswith("zandeck-asset://"):
+                    fn = v[len("zandeck-asset://"):]
+                    s[k] = asset_map.get(fn, "")
+            if s.get("action") == "toggle" and isinstance(s.get("args"), list):
+                for st in s["args"]:
+                    if isinstance(st, dict):
+                        tv = str(st.get("image") or "")
+                        if tv.startswith("zandeck-asset://"):
+                            st["image"] = asset_map.get(tv[len("zandeck-asset://"):], "")
+            if s.get("action") == "open_folder" and isinstance(s.get("args"), list) and s["args"]:
+                old_id = str(s["args"][0])
+                old_key = old_id if old_id.startswith("__folder__") else f"__folder__{old_id}"
+                if old_key in folder_remap:
+                    s["args"][0] = folder_remap[old_key]
+            out_slots[sid_str] = s
+        return out_slots
+
+    for old_fk, fslots in raw_folders.items():
+        if isinstance(fslots, dict) and str(old_fk) in folder_remap:
+            profs[folder_remap[str(old_fk)]] = _restore_slots(fslots)
+
+    base_name = str(manifest.get("deck_name") or "Imported Deck").strip()[:48] or "Imported Deck"
+    target_name = base_name
+    idx = 2
+    while target_name in profs:
+        target_name = f"{base_name} ({idx})"
+        idx += 1
+
+    profs[target_name] = _restore_slots(manifest["slots"])
+    _FOLDER_STACK.clear()
+    PAD_DATA["active_profile"] = target_name
+    _sync_active_device_snapshot()
+    save_config(PAD_DATA)
+    await broadcast_state()
+    await broadcast_devices()
+    return {"ok": True, "profile": target_name, "folders_imported": len(folder_remap), "assets_imported": len(asset_map)}
+
+
+@app.get("/api/diagnostics/export")
+async def api_diagnostics_export():
+    ZANDECK_LOGGER.info("Exporting diagnostic bundle")
+    raw = await asyncio.to_thread(_build_diagnostics_zip_bytes)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return StreamingResponse(
+        io.BytesIO(raw),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="zandeck_diagnostics_{ts}.zip"'},
+    )
+
+
+def _check_github_updates_sync(force: bool = False) -> dict:
+    return server_bundles.check_github_updates_sync(
+        app_version=ZANDECK_APP_VERSION,
+        repo_slug=GITHUB_REPO_SLUG,
+        force=force,
+        sim_update=bool(not IS_FROZEN and _DEV_SIM_STATE.get("app_update")),
+        logger=ZANDECK_LOGGER,
+    )
+
+
+@app.get("/api/system/running-apps")
+async def api_system_running_apps():
+    apps = await asyncio.to_thread(_list_running_window_apps)
+    return {"apps": apps}
+
+
+@app.get("/api/updates/check")
+async def api_updates_check(force: int = 0):
+    return await asyncio.to_thread(_check_github_updates_sync, bool(force))
+
+
+def _load_raw_marketplace_registry(force: bool = False) -> tuple[dict, str]:
+    return server_bundles.load_raw_marketplace_registry(
+        repo_slug=GITHUB_REPO_SLUG,
+        app_version=ZANDECK_APP_VERSION,
+        base_dir=BASE_DIR,
+        force=force,
+    )
+
+
+def _get_marketplace_payload_sync(force: bool = False) -> dict:
+    return server_bundles.build_marketplace_payload(
+        repo_slug=GITHUB_REPO_SLUG,
+        app_version=ZANDECK_APP_VERSION,
+        base_dir=BASE_DIR,
+        loaded_addons=LOADED_ADDONS,
+        force=force,
+    )
+
+
+@app.get("/api/marketplace/registry")
+async def api_marketplace_registry(force: int = 0):
+    return await asyncio.to_thread(_get_marketplace_payload_sync, bool(force))
+
+
+@app.post("/api/marketplace/install")
+async def api_marketplace_install(request: Request):
+    body = await request.json()
+    aid = str(body.get("id") or "").strip().lower()
+    if not aid:
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Missing add-on id."})
+    reg_data, _ = await asyncio.to_thread(_load_raw_marketplace_registry, False)
+    target = None
+    for item in reg_data.get("addons") or []:
+        if isinstance(item, dict) and str(item.get("id") or "").strip().lower() == aid:
+            target = item
+            break
+    if not target:
+        return JSONResponse(status_code=404, content={"ok": False, "message": "Add-on not found in registry."})
+    fn = os.path.basename(str(target.get("filename") or f"{aid}.py"))
+    if not fn.endswith(".py") or fn.startswith("_"):
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Invalid add-on filename."})
+    dl_url = str(target.get("download_url") or "").strip()
+    raw_bytes = None
+    if dl_url.startswith("https://raw.githubusercontent.com/"):
+        try:
+            r = await asyncio.to_thread(
+                requests.get,
+                dl_url,
+                headers={"User-Agent": f"ZandeckStudio/{ZANDECK_APP_VERSION}"},
+                timeout=8.0,
+            )
+            if r.status_code == 200 and r.content:
+                raw_bytes = r.content
+        except Exception:
+            pass
+    if raw_bytes is None:
+        local_fallback = os.path.join(BASE_DIR, "addons", fn)
+        if os.path.isfile(local_fallback):
+            with open(local_fallback, "rb") as f:
+                raw_bytes = f.read()
+    if not raw_bytes or len(raw_bytes) > 512 * 1024:
+        return JSONResponse(status_code=502, content={"ok": False, "message": "Could not download add-on file."})
+    try:
+        src_text = raw_bytes.decode("utf-8")
+        compile(src_text, fn, "exec")
+        if "ADDON" not in src_text:
+            raise ValueError("Missing ADDON manifest")
+    except Exception as exc:
+        return JSONResponse(status_code=400, content={"ok": False, "message": f"Invalid add-on file: {exc}"})
+    os.makedirs(ADDONS_DIR, exist_ok=True)
+    dest_path = os.path.realpath(os.path.join(ADDONS_DIR, fn))
+    if not dest_path.startswith(os.path.realpath(ADDONS_DIR) + os.sep):
+        return JSONResponse(status_code=400, content={"ok": False, "message": "Invalid destination path."})
+    with open(dest_path, "wb") as out_f:
+        out_f.write(raw_bytes)
+    await asyncio.to_thread(load_addons)
+    await broadcast_addons_updated()
+    return {
+        "ok": True,
+        "id": aid,
+        "version": str(target.get("version") or "1.0.0"),
+        "message": f"Installed {target.get('name', aid)} v{target.get('version', '1.0.0')}",
+    }
+
+
+@app.get("/api/dev/info")
+async def api_dev_info():
+    if IS_FROZEN:
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return {
+        "dev_mode": True,
+        "data_dir": DATA_DIR,
+        "base_dir": BASE_DIR,
+        "sim": dict(_DEV_SIM_STATE),
+    }
+
+
+@app.post("/api/dev/action")
+async def api_dev_action(request: Request):
+    if IS_FROZEN:
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    body = await request.json()
+    act = str(body.get("action") or "").strip()
+    if act == "open_appdata":
+        if os.name == "nt":
+            os.startfile(DATA_DIR)
+        return {"ok": True, "message": f"Opened {DATA_DIR}"}
+    if act == "open_installer_ui":
+        script = os.path.join(BASE_DIR, "installer_ui.py")
+        if not os.path.isfile(script):
+            return JSONResponse(status_code=404, content={"ok": False, "message": "installer_ui.py not found"})
+        subprocess.Popen([sys.executable, script], cwd=BASE_DIR, stdin=subprocess.DEVNULL)
+        return {"ok": True, "message": "Launched installer UI preview"}
+    if act == "open_uninstaller_ui":
+        script = os.path.join(BASE_DIR, "uninstaller_ui.py")
+        if not os.path.isfile(script):
+            return JSONResponse(status_code=404, content={"ok": False, "message": "uninstaller_ui.py not found"})
+        subprocess.Popen([sys.executable, script], cwd=BASE_DIR, stdin=subprocess.DEVNULL)
+        return {"ok": True, "message": "Launched uninstaller UI preview"}
+    if act == "write_test_log":
+        ZANDECK_LOGGER.warning("Dev sandbox test warning entry")
+        ZANDECK_LOGGER.error("Dev sandbox test error entry")
+        return {"ok": True, "message": "Wrote test entries to zandeck.log"}
+    if act == "toggle_sim_fw_update":
+        _DEV_SIM_STATE["fw_update"] = not _DEV_SIM_STATE["fw_update"]
+        await broadcast_devices()
+        return {"ok": True, "sim": dict(_DEV_SIM_STATE), "message": f"Simulated firmware update: {'ON' if _DEV_SIM_STATE['fw_update'] else 'OFF'}"}
+    if act == "toggle_sim_app_update":
+        _DEV_SIM_STATE["app_update"] = not _DEV_SIM_STATE["app_update"]
+        server_bundles.clear_update_cache()
+        return {"ok": True, "sim": dict(_DEV_SIM_STATE), "message": f"Simulated app update: {'ON' if _DEV_SIM_STATE['app_update'] else 'OFF'}"}
+    return JSONResponse(status_code=400, content={"ok": False, "message": "Unknown dev action"})
+
+
 @app.get("/api/devices")
 async def api_devices_list():
     return serialize_devices()
@@ -5161,6 +5702,7 @@ async def api_devices_select(request: Request):
     if did not in devices:
         return JSONResponse(status_code=404, content={"ok": False, "message": "Device not found."})
     _sync_active_device_snapshot()
+    _FOLDER_STACK.clear()
     PAD_DATA["active_device_id"] = did
     dev = devices[did]
     if not isinstance(dev.get("profiles"), dict) or not dev["profiles"]:
@@ -5169,8 +5711,14 @@ async def api_devices_select(request: Request):
         dev["active_profile"] = next(iter(dev["profiles"].keys()))
     PAD_DATA["profiles"] = dev["profiles"]
     PAD_DATA["active_profile"] = dev["active_profile"]
-    PAD_DATA.setdefault("settings", {})["brightness"] = int(dev.get("brightness", 100))
-    PAD_DATA["settings"]["esp32_rotation"] = int(dev.get("rotation", 1))
+    st = PAD_DATA.setdefault("settings", {})
+    st["brightness"] = int(dev.get("brightness", 100))
+    st["esp32_rotation"] = int(dev.get("rotation", 1))
+    st["grid_cols"] = max(2, min(6, int(dev.get("grid_cols", 5))))
+    st["grid_rows"] = max(2, min(4, int(dev.get("grid_rows", 3))))
+    st["deck_wallpaper"] = str(dev.get("deck_wallpaper") or "")
+    st["button_opacity"] = max(0, min(100, int(dev.get("button_opacity", 100))))
+    st["button_blur"] = max(0, min(20, int(dev.get("button_blur", 0))))
     save_config(PAD_DATA)
     await broadcast_state()
     await broadcast_settings()
@@ -5195,6 +5743,9 @@ async def api_devices_add(request: Request):
         "port": port,
         "brightness": 100,
         "rotation": 1,
+        "deck_wallpaper": "",
+        "button_opacity": 100,
+        "button_blur": 0,
         "profiles": {"Default Profile": {}},
         "active_profile": "Default Profile",
     }
@@ -5244,6 +5795,19 @@ async def api_devices_update(device_id: str, request: Request):
                 target_ser = active_serial
             if target_ser:
                 await asyncio.to_thread(ESP32_SYNC.send_command, target_ser, {"t": "rot", "v": rot})
+        except (TypeError, ValueError):
+            pass
+    if "grid_cols" in body or "grid_rows" in body:
+        try:
+            gc = max(2, min(6, int(body.get("grid_cols", dev.get("grid_cols", 5)))))
+            gr = max(2, min(4, int(body.get("grid_rows", dev.get("grid_rows", 3)))))
+            dev["grid_cols"] = gc
+            dev["grid_rows"] = gr
+            if device_id == PAD_DATA.get("active_device_id"):
+                st = PAD_DATA.setdefault("settings", {})
+                st["grid_cols"] = gc
+                st["grid_rows"] = gr
+                await broadcast_settings()
         except (TypeError, ValueError):
             pass
     save_config(PAD_DATA)

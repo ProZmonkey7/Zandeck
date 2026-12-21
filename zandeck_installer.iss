@@ -2,7 +2,7 @@
 ; Compiles dist\Zandeck\ into installer_out\Zandeck-Setup.exe
 
 #define MyAppName "Zandeck Studio"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "Zandeck"
 #define MyAppExeName "Zandeck.exe"
 

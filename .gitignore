@@ -24,6 +24,7 @@ pad_config.json
 pad_config.json.*
 discord_config.json
 uploads/
+icon_cache/
 addons/.data/
 addons/_*_settings.json
 *.log

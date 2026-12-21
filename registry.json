@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "addons": [
+    {
+      "id": "berry_ops",
+      "name": "Berry Ops",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Agentless Raspberry Pi & Linux SSH telemetry (SVG temp sparklines, under-voltage/throttle warnings, systemd services, guarded reboot) + Pi-hole v5/v6 DNS blocking & live stats.",
+      "color": "#e11d48",
+      "filename": "berry_ops.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/berry_ops.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "google_tv",
+      "name": "Google TV",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "LAN remote for Google TV, Android TV, Chromecast, and Chromecast built-in TVs & speakers. Live artwork, Now Playing, volume, active app indicators, power, and every remote button - private on your home network.",
+      "color": "#4285f4",
+      "filename": "google_tv.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/google_tv.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "hypeboard_sfx",
+      "name": "HypeBoard SFX",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "14 ready-to-play reaction & EDM stinger sounds plus custom audio clip import, random reaction triggers, volume/mute control, and instant Stop All.",
+      "color": "#ec4899",
+      "filename": "hypeboard_sfx.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/hypeboard_sfx.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "modrinth",
+      "name": "Modrinth",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Modrinth App integration: auto-discovers installed Minecraft profiles, opens instance/mods folders, backs up saves, copies latest logs, kills hung Java instances, and tracks live MC status & Modrinth API stats.",
+      "color": "#1bd96a",
+      "filename": "modrinth.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/modrinth.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "print_forge",
+      "name": "Print Forge",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Control and monitor Klipper 3D printers via Moonraker: live circular progress rings with ETR, nozzle/bed temps, webcam tiles, Klipper macros, preheats, and guarded stops.",
+      "color": "#f97316",
+      "filename": "print_forge.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/print_forge.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "rack_pulse",
+      "name": "Rack Pulse",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Live green/amber/red homelab status board for Proxmox VE VMs & LXCs, Netdata hosts, Docker engines, and agentless SSH Linux servers.",
+      "color": "#06b6d4",
+      "filename": "rack_pulse.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/rack_pulse.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "roku",
+      "name": "Roku Pro",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Multi-device LAN remote for Roku TVs and streaming boxes. Auto-discovers Rokus via SSDP, fetches installed apps and real channel icons, sends fast keyboard text, switches HDMI inputs, controls volume/power/Find Remote, and supports repeatable dial scrubbing.",
+      "color": "#a855f7",
+      "filename": "roku.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/roku.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "script_forge",
+      "name": "Script Forge",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Run local scripts & programs on demand, on a polling schedule, or as live streaming feeds - turning keys into dynamic text, progress bars, and status tiles.",
+      "color": "#f59e0b",
+      "filename": "script_forge.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/script_forge.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "server_deck",
+      "name": "Server Deck",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Monitor and control CubeCoders AMP game server panels (ADS & standalone). Live status/CPU/player tiles, double-press safety guards, backups, console commands, and webhooks.",
+      "color": "#10b981",
+      "filename": "server_deck.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/server_deck.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "smart_hub",
+      "name": "Smart Hub",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Full Home Assistant integration: auto-sync all entities, real-time state & sensor tiles with color highlights and templates, call any service, trigger scenes/scripts, and step dimmers/thermostats.",
+      "color": "#0ea5e9",
+      "filename": "smart_hub.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/smart_hub.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "steam_hub",
+      "name": "Steam Hub",
+      "version": "1.0.0",
+      "author": "ProZmonkey7",
+      "description": "Steam integration for Zandeck: paginated game library slots, live running/updating borders & download rings, Now Playing, Play Timer, local Achievement tracker, Persona Status, Random Game, 22 Steam shortcuts, and interactive multi-key Touch Bars. Zero API key required.",
+      "color": "#38bdf8",
+      "filename": "steam_hub.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/steam_hub.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "touch_strip",
+      "name": "Touch Strip Pro",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Multi-slot wide display strips spanning 2\u20135 keys across a row. Live Windows audio mixer bars, system telemetry gauges, clock banners, and custom strips - tap any segment to interact!",
+      "color": "#38bdf8",
+      "filename": "touch_strip.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/touch_strip.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "voice_relay",
+      "name": "Voice Relay",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Trigger natural-language smart-home and assistant commands with a single key, hear spoken replies on your PC speakers (tap again to silence), and run multi-step voice routines.",
+      "color": "#3b82f6",
+      "filename": "voice_relay.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/voice_relay.py",
+      "tags": [
+        "official"
+      ]
+    },
+    {
+      "id": "volt_watch",
+      "name": "Volt Watch",
+      "version": "1.0.0",
+      "author": "Zandeck",
+      "description": "Monitor Bluetooth peripheral and system battery levels with visual square meters, percentage readouts, low-battery amber warnings, quiet 'only when low' mode, and Bluetooth controls.",
+      "color": "#eab308",
+      "filename": "volt_watch.py",
+      "download_url": "https://raw.githubusercontent.com/ProZmonkey7/Zandeck/main/addons/volt_watch.py",
+      "tags": [
+        "official"
+      ]
+    }
+  ]
+}

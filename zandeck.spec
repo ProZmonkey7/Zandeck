@@ -19,6 +19,10 @@ static_dir = os.path.join(ROOT_DIR, "static")
 if os.path.isdir(static_dir):
     datas.append((static_dir, "static"))
 
+registry_file = os.path.join(ROOT_DIR, "registry.json")
+if os.path.isfile(registry_file):
+    datas.append((registry_file, "."))
+
 # Bundled add-ons (.py files only; exclude .data/ and __pycache__/)
 addons_dir = os.path.join(ROOT_DIR, "addons")
 if os.path.isdir(addons_dir):
@@ -53,6 +57,10 @@ for pkg in ("certifi", "esptool"):
 
 hiddenimports = [
     "main",
+    "server",
+    "server.bundles",
+    "server.discord_ipc",
+    "server.system_utils",
     "esp32_bridge",
     "audio_switch",
     "theme_shell",
